@@ -21,6 +21,7 @@
 - 並行処理は `control.inBackground(...)`。イベント（`onGesture`、`onPinPressed`、`onButtonPressed`）はそれぞれ別の流れで動く
 - イベントの中で `basic.showIcon` などを使うときは第2引数に `0` を渡す（デフォルトだと 600ms 止まり、次の入力が遅れる）
 - 色は 24bit の数値（`neopixel.rgb(r,g,b)`、`neopixel.colors(NeoPixelColors.X)`）。暗くするときは r,g,b を取り出して割合をかける（`dim` 関数）
+- ブロック表示でも崩れないように書く：1つの `let` / `const` で複数の変数を宣言しない、`type` や `input`（名前空間と同じ名前）を変数名に使わない、`? :`（三項演算子）は `if` で書く
 
 ## ファイル構成
 | ファイル | 内容 |
@@ -31,25 +32,25 @@
 | `docs/` | 設計資料（このフォルダ） |
 
 ## main.ts の構成（上から順に）
-1. **設定**：`LANE`, `stepMs`, `RAMP`, `TAP_EARLY`, `TAP_LATE`, `GES_EARLY`, `GES_LATE`, `FC_BONUS`、ノーツ番号 `UP=0, DOWN=1, LEFT=2, RIGHT=3, TAP=4`
-2. **部品の準備**：strip（P0, 30個, 明るさ40）、display（P1/P15）、`grove.initGesture()`、P2 を静電容量モードに。`HALF = LANE/2`、`HIT = HALF - 1`
+1. **設定**：`LANE`, `TRAVEL`, `stepMs`, `RAMP`, `TAP_EARLY`, `TAP_LATE`, `GES_EARLY`, `GES_LATE`, `FC_BONUS`、ノーツ番号 `UP=0, DOWN=1, LEFT=2, RIGHT=3, TAP=4`
+2. **部品の準備**：strip（P0, 18個, 明るさ40）、display（P1/P15）、`grove.initGesture()`、P2 を静電容量モードに。`HALF = LANE/2`（片側のLEDの数 = 9）
 3. **色**：ジェスチャーの色4つ、GOLD / GREEN / RED / BLUE
 4. **メロディ**：`melody`（周波数）と `lengths`（拍数）→ 拍ごとの表 `toneAt[s]`, `durAt[s]` に展開。`songLen` = 128
 5. **譜面**：`makeChart()` が 03_game_spec.md のルールで `chart[s]`（-1 / 0〜4）を作る
 6. **状態**：`notePos[]`, `noteType[]`（並列配列）、`score`, `combo`, `maxCombo`, `missCount`, `maxScore`, `flashColor`, `flashTimer`, `playing`
-7. **補助関数**：`mult(c)`, `leftAt(q,c)`, `rightAt(q,c)`, `dim(c,pct)`, `flash(c)`, `isTap(t)`, `inWindow(i)`, `lateLimit(t)`
-8. **描画**：`drawGesture(type,pos)`, `drawTap(pos)`
-9. **判定**：`miss()`, `judge(input)`。`grove.onGesture` 4方向と `input.onPinPressed(TouchPin.P2)` から呼ぶ
+7. **補助関数**：`mult(c)`, `leftAt(q,c)`, `rightAt(q,c)`, `dim(c,pct)`, `flash(c)`, `isTap(kind)`, `inWindow(i)`, `lateLimit(kind)`
+8. **描画**：`drawGesture(kind,pos)`（`pos` を LED の位置 `q` に変えて、頭としっぽを `drawGestureAt(kind,q,col)` で置く）, `drawTap(pos)`
+9. **判定**：`miss()`, `judge(move)`。`grove.onGesture` 4方向と `input.onPinPressed(TouchPin.P2)` から呼ぶ
 10. **ゲーム本体**：`startGame()`
 11. **ボタンA** → `startGame()`。待ち受け画面の表示
 
 ## startGame() のメインループ（1周＝1コマ＝`stepMs/2` ms）
-全コマ数：`songLen × 2 + HIT + GES_LATE + 2`
+全コマ数：`songLen × 2 + TRAVEL + GES_LATE + 2`
 
 各コマで、この順番で処理する：
-1. **ノーツを進める**：全ノーツの `pos++`。`pos > lateLimit(type)` なら消して `miss()`（配列は後ろから回す）
+1. **ノーツを進める**：全ノーツの `pos++`。`pos > lateLimit(kind)` なら消して `miss()`（配列は後ろから回す）
 2. **ノーツを出す**：コマが偶数なら `s = k/2`。`chart[s] >= 0` なら `pos=0` で追加
-3. **メロディ**：`kk = k - HIT` が 0以上の偶数なら `s = kk/2` の音を `control.inBackground` で鳴らす
+3. **メロディ**：`kk = k - TRAVEL` が 0以上の偶数なら `s = kk/2` の音を `control.inBackground` で鳴らす
 4. **描画**：`strip.clear()` → タップ → ジェスチャー → 判定の光（`flashTimer` を1減らす）→ `strip.show()`
 5. `basic.pause(stepMs/2)`
 
@@ -59,6 +60,8 @@
 | 値 | 初期値 | こう感じたら |
 | --- | --- | --- |
 | `stepMs` | 200 | 曲が速すぎる → 250 |
+| `TRAVEL` | 14 | ノーツが速すぎて見えない → 増やす（判定とメロディは TRAVEL で計算するので、ずれない） |
+| `LANE` | 18 | LEDテープを切り直したら、その数にする（偶数。片側 = 半分） |
 | `RAMP` | 6 | タップの明るくなり方が速い → 増やす |
 | `TAP_LATE` | 2 | タップが合ってるのにMISS → 3 |
 | `GES_LATE` | 6 | ジェスチャーがMISSになりやすい → 8 |

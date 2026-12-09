@@ -4,7 +4,8 @@
 
 ```typescript
 // ===== 設定（ここを調整する） =====
-const LANE = 30          // LEDテープの数（左のふちを登って、てっぺんで折り返し、右のふちを下りる）
+const LANE = 18          // LEDテープの数（左のふちを登って、てっぺんで折り返し、右のふちを下りる）
+const TRAVEL = 14        // ノーツが出てから端に着くまでのコマ数（LEDの数とは別。14コマ＝1.4秒）
 let stepMs = 200         // 1拍（8分音符）の時間。大きいほどゆっくり
 const RAMP = 6           // タップノーツが明るくなり始めてから最大になるまでのコマ数
 const TAP_EARLY = 1      // タップの判定の幅（前）
@@ -14,7 +15,11 @@ const GES_LATE = 6       // ジェスチャーの判定の幅（後・センサ�
 const FC_BONUS = 500     // フルコンボボーナス
 
 // ノーツの種類
-const UP = 0, DOWN = 1, LEFT = 2, RIGHT = 3, TAP = 4
+const UP = 0
+const DOWN = 1
+const LEFT = 2
+const RIGHT = 3
+const TAP = 4
 
 // ===== 部品の準備 =====
 let strip = neopixel.create(DigitalPin.P0, LANE, NeoPixelMode.RGB)
@@ -23,8 +28,7 @@ let display = grove.createDisplay(DigitalPin.P1, DigitalPin.P15)
 grove.initGesture()
 pins.touchSetMode(TouchTarget.P2, TouchTargetMode.Capacitive)   // アルミホイル1枚でタッチできるように
 
-const HALF = Math.idiv(LANE, 2)   // 片側のLEDの数
-const HIT = HALF - 1              // 光が端に着くまでのコマ数
+const HALF = Math.idiv(LANE, 2)   // 片側のLEDの数（下から 0〜HALF-1、HALF-1 がてっぺん）
 
 // ジェスチャーノーツの色（補助。動きで見分けるのがメイン）
 const colors = [
@@ -39,7 +43,11 @@ const RED = neopixel.colors(NeoPixelColors.Red)
 const BLUE = neopixel.colors(NeoPixelColors.Blue)
 
 // ===== ジングルベル（サビ） =====
-const C = 523, D = 587, E = 659, F = 698, G = 784
+const C = 523
+const D = 587
+const E = 659
+const F = 698
+const G = 784
 const melody = [E, E, E, E, E, E, E, G, C, D, E,
     F, F, F, F, F, E, E, E, E, E, D, D, E, D, G,
     E, E, E, E, E, E, E, G, C, D, E,
@@ -103,40 +111,45 @@ function rightAt(q: number, c: number) {
 }
 // 色を暗くする（しっぽ用）
 function dim(c: number, pct: number): number {
-    let r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255
+    let r = (c >> 16) & 255
+    let g = (c >> 8) & 255
+    let b = c & 255
     return neopixel.rgb(Math.idiv(r * pct, 100), Math.idiv(g * pct, 100), Math.idiv(b * pct, 100))
 }
 function flash(c: number) {
     flashColor = c
     flashTimer = 2
 }
-function isTap(type: number): boolean {
-    return type == TAP
+function isTap(kind: number): boolean {
+    return kind == TAP
 }
 function inWindow(i: number): boolean {
     let pos = notePos[i]
-    if (isTap(noteType[i])) return pos >= HIT - TAP_EARLY && pos <= HIT + TAP_LATE
-    return pos >= HIT - GES_EARLY && pos <= HIT + GES_LATE
+    if (isTap(noteType[i])) return pos >= TRAVEL - TAP_EARLY && pos <= TRAVEL + TAP_LATE
+    return pos >= TRAVEL - GES_EARLY && pos <= TRAVEL + GES_LATE
 }
-function lateLimit(type: number): number {
-    return isTap(type) ? HIT + TAP_LATE : HIT + GES_LATE
+function lateLimit(kind: number): number {
+    if (isTap(kind)) return TRAVEL + TAP_LATE
+    return TRAVEL + GES_LATE
 }
 
 // ===== ノーツを描く =====
-function drawGesture(type: number, pos: number) {
-    let c = colors[type]
-    for (let k = 0; k < 3; k++) {             // 頭＋しっぽ2つ
-        let q = pos - k                       // 頭から後ろへ
-        let col = k == 0 ? c : dim(c, k == 1 ? 40 : 15)
-        if (type == UP) { leftAt(q, col); rightAt(q, col) }
-        if (type == DOWN) { leftAt(HIT - q, col); rightAt(HIT - q, col) }
-        if (type == LEFT) leftAt(q, col)
-        if (type == RIGHT) rightAt(q, col)
-    }
+// 片側の1つのLED（下からq番目）に、ノーツの向きどおりに光を置く
+function drawGestureAt(kind: number, q: number, col: number) {
+    if (kind == UP) { leftAt(q, col); rightAt(q, col) }
+    if (kind == DOWN) { leftAt(HALF - 1 - q, col); rightAt(HALF - 1 - q, col) }
+    if (kind == LEFT) leftAt(q, col)
+    if (kind == RIGHT) rightAt(q, col)
+}
+function drawGesture(kind: number, pos: number) {
+    let c = colors[kind]
+    let q = Math.idiv(pos * (HALF - 1), TRAVEL)   // コマの位置（0〜TRAVEL）→ LEDの位置（0〜HALF-1）
+    drawGestureAt(kind, q - 1, dim(c, 40))        // しっぽ（頭の1つ後ろ）
+    drawGestureAt(kind, q, c)                     // 頭
 }
 function drawTap(pos: number) {
-    let start = HIT - RAMP
-    if (pos <= start || pos > HIT) return
+    let start = TRAVEL - RAMP
+    if (pos <= start || pos > TRAVEL) return
     let pct = Math.idiv((pos - start) * 100, RAMP)   // だんだん明るく
     let c = dim(GOLD, pct)
     for (let i = 0; i < LANE; i++) strip.setPixelColor(i, c)
@@ -151,17 +164,17 @@ function miss() {
 }
 
 // ===== 判定 =====
-// input：0〜3＝ジェスチャーの向き、4＝タップ
-function judge(input: number) {
+// move：0〜3＝ジェスチャーの向き、4＝タップ
+function judge(move: number) {
     if (!playing) return
     let best = -1
     for (let i = 0; i < notePos.length; i++) {
-        if (isTap(noteType[i]) != isTap(input)) continue   // 種類ちがいは無視
+        if (isTap(noteType[i]) != isTap(move)) continue   // 種類ちがいは無視
         if (!inWindow(i)) continue
         if (best < 0 || notePos[i] > notePos[best]) best = i
     }
     if (best < 0) return
-    if (noteType[best] == input) {
+    if (noteType[best] == move) {
         combo++                                           // GOOD
         if (combo > maxCombo) maxCombo = combo
         score += Math.round(100 * mult(combo))
@@ -205,7 +218,7 @@ function startGame() {
     basic.showString("GO", 80)
 
     const tickMs = Math.idiv(stepMs, 2)          // 光は半拍（1コマ）ごとに動く
-    const total = songLen * 2 + HIT + GES_LATE + 2
+    const total = songLen * 2 + TRAVEL + GES_LATE + 2
     for (let k = 0; k < total; k++) {
         // 1. ノーツを1コマ進める（判定の幅を過ぎたらMISS）
         for (let i = notePos.length - 1; i >= 0; i--) {
@@ -216,7 +229,7 @@ function startGame() {
                 miss()
             }
         }
-        // 2. 譜面どおりにノーツを出す（端に着くのは HIT コマ後）
+        // 2. 譜面どおりにノーツを出す（端に着くのは TRAVEL コマ後）
         if (k % 2 == 0) {
             let s = Math.idiv(k, 2)
             if (s < songLen && chart[s] >= 0) {
@@ -225,7 +238,7 @@ function startGame() {
             }
         }
         // 3. ノーツが端に着くタイミングでメロディ
-        let kk = k - HIT
+        let kk = k - TRAVEL
         if (kk >= 0 && kk % 2 == 0) {
             let s = Math.idiv(kk, 2)
             if (s < songLen && toneAt[s] > 0) {
@@ -240,13 +253,13 @@ function startGame() {
             if (isTap(noteType[i])) drawTap(notePos[i])
         }
         for (let i = 0; i < notePos.length; i++) {
-            if (!isTap(noteType[i]) && notePos[i] <= HIT) drawGesture(noteType[i], notePos[i])
+            if (!isTap(noteType[i]) && notePos[i] <= TRAVEL) drawGesture(noteType[i], notePos[i])
         }
         if (flashTimer > 0) {                    // GOOD＝緑、MISS＝赤（星のまわり）
-            leftAt(HIT, flashColor)
-            rightAt(HIT, flashColor)
-            leftAt(HIT - 1, flashColor)
-            rightAt(HIT - 1, flashColor)
+            leftAt(HALF - 1, flashColor)
+            rightAt(HALF - 1, flashColor)
+            leftAt(HALF - 2, flashColor)
+            rightAt(HALF - 2, flashColor)
             flashTimer--
         }
         strip.show()

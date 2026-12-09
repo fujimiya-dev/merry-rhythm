@@ -3,7 +3,10 @@
         "target": "ES5",
         "noImplicitAny": true,
         "outDir": "built",
-        "rootDir": "."
+        "rootDir": ".",
+        "noLib": true,
+        "strict": false,
+        "ignoreDeprecations": "6.0"
     },
     "exclude": ["pxt_modules/**/*test.ts"]
 }

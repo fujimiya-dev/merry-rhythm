@@ -1,0 +1,70 @@
+# 04 ソフトウェア
+
+## 開発環境
+- Microsoft MakeCode for micro:bit（Static TypeScript）
+- 拡張機能：Grove（`github:seeed-studio/pxt-grove#v0.7.5`）。neopixel は Grove の依存として自動で入る（`pxt_modules/neopixel`）
+- ローカル開発：MakeCode CLI（`npm install -g makecode`、コマンドは `mkc`）
+- micro:bit V2 専用。`pxt.json` に `"disablesVariants": ["mbdal"]` を入れて、V1 向けのビルドを止めている（V1 はメモリが足りず、Grove 拡張機能を入れたプログラムが入らない）
+- GitHub：fujimiya-dev/jingle-bell-gesture。ブラウザ版 MakeCode ともこのリポジトリでつながっている（VS Code でプッシュ → ブラウザで「変更を取得（プル）」）
+
+| コマンド | やること |
+| --- | --- |
+| `mkc install` | 拡張機能を落としてきて補完を効かせる |
+| `mkc build` | ビルドしてエラー確認（変更したら必ず実行） |
+| `mkc -d` | ビルドして USB の micro:bit に書き込み |
+| `mkc serve` | シミュレーター（http://127.0.0.1:7001）。ジェスチャー・タッチは試せない |
+
+## MakeCode（Static TypeScript）の注意
+- 普通の TypeScript ではない。npm パッケージ、async/await、ジェネリクスの一部、クラスの一部機能などは使えない
+- 整数の割り算は `Math.idiv(a, b)`
+- 配列の要素削除は `array.removeAt(i)`
+- 並行処理は `control.inBackground(...)`。イベント（`onGesture`、`onPinPressed`、`onButtonPressed`）はそれぞれ別の流れで動く
+- イベントの中で `basic.showIcon` などを使うときは第2引数に `0` を渡す（デフォルトだと 600ms 止まり、次の入力が遅れる）
+- 色は 24bit の数値（`neopixel.rgb(r,g,b)`、`neopixel.colors(NeoPixelColors.X)`）。暗くするときは r,g,b を取り出して割合をかける（`dim` 関数）
+
+## ファイル構成
+| ファイル | 内容 |
+| --- | --- |
+| `main.ts` | プログラム全部 |
+| `pxt.json` | MakeCode の設定（拡張機能・ファイル一覧） |
+| `CLAUDE.md` | Claude Code 向けのルール |
+| `docs/` | 設計資料（このフォルダ） |
+
+## main.ts の構成（上から順に）
+1. **設定**：`LANE`, `stepMs`, `RAMP`, `TAP_EARLY`, `TAP_LATE`, `GES_EARLY`, `GES_LATE`, `FC_BONUS`、ノーツ番号 `UP=0, DOWN=1, LEFT=2, RIGHT=3, TAP=4`
+2. **部品の準備**：strip（P0, 30個, 明るさ40）、display（P1/P15）、`grove.initGesture()`、P2 を静電容量モードに。`HALF = LANE/2`、`HIT = HALF - 1`
+3. **色**：ジェスチャーの色4つ、GOLD / GREEN / RED / BLUE
+4. **メロディ**：`melody`（周波数）と `lengths`（拍数）→ 拍ごとの表 `toneAt[s]`, `durAt[s]` に展開。`songLen` = 128
+5. **譜面**：`makeChart()` が 03_game_spec.md のルールで `chart[s]`（-1 / 0〜4）を作る
+6. **状態**：`notePos[]`, `noteType[]`（並列配列）、`score`, `combo`, `maxCombo`, `missCount`, `maxScore`, `flashColor`, `flashTimer`, `playing`
+7. **補助関数**：`mult(c)`, `leftAt(q,c)`, `rightAt(q,c)`, `dim(c,pct)`, `flash(c)`, `isTap(t)`, `inWindow(i)`, `lateLimit(t)`
+8. **描画**：`drawGesture(type,pos)`, `drawTap(pos)`
+9. **判定**：`miss()`, `judge(input)`。`grove.onGesture` 4方向と `input.onPinPressed(TouchPin.P2)` から呼ぶ
+10. **ゲーム本体**：`startGame()`
+11. **ボタンA** → `startGame()`。待ち受け画面の表示
+
+## startGame() のメインループ（1周＝1コマ＝`stepMs/2` ms）
+全コマ数：`songLen × 2 + HIT + GES_LATE + 2`
+
+各コマで、この順番で処理する：
+1. **ノーツを進める**：全ノーツの `pos++`。`pos > lateLimit(type)` なら消して `miss()`（配列は後ろから回す）
+2. **ノーツを出す**：コマが偶数なら `s = k/2`。`chart[s] >= 0` なら `pos=0` で追加
+3. **メロディ**：`kk = k - HIT` が 0以上の偶数なら `s = kk/2` の音を `control.inBackground` で鳴らす
+4. **描画**：`strip.clear()` → タップ → ジェスチャー → 判定の光（`flashTimer` を1減らす）→ `strip.show()`
+5. `basic.pause(stepMs/2)`
+
+ループのあと結果発表（03_game_spec.md「画面の流れ」）。
+
+## 調整値
+| 値 | 初期値 | こう感じたら |
+| --- | --- | --- |
+| `stepMs` | 200 | 曲が速すぎる → 250 |
+| `RAMP` | 6 | タップの明るくなり方が速い → 増やす |
+| `TAP_LATE` | 2 | タップが合ってるのにMISS → 3 |
+| `GES_LATE` | 6 | ジェスチャーがMISSになりやすい → 8 |
+| `strip.setBrightness` | 40 | 電池で色が変・再起動する → 下げる |
+
+## 既知の注意点
+- ジェスチャーセンサーは手が通り過ぎ終わってから判定するので 0.2〜0.5 秒遅れる。タイミングが厳しい判定には使わない
+- タッチは、ホイルが大きい・線が長いと、さわっていないのに反応することがある
+- シミュレーターではジェスチャーとタッチを試せない。実機（`mkc -d`）で確認する

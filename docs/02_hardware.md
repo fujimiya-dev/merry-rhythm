@@ -24,7 +24,7 @@
 | ジェスチャーセンサー | I2C（必ず I2C） | `grove.initGesture()` / `grove.onGesture(...)` |
 | LEDテープ | P0 | `neopixel.create(DigitalPin.P0, 18, NeoPixelMode.RGB)` |
 | 4桁ディスプレイ | P1 | `grove.createDisplay(DigitalPin.P1, DigitalPin.P15)` |
-| タップパッド（アルミホイル） | P2（ワニ口クリップ） | `pins.touchSetMode(TouchTarget.P2, TouchTargetMode.Capacitive)` / `input.onPinPressed(TouchPin.P2, ...)` |
+| タップパッド（アルミホイル） | P2（ワニ口クリップ） | `pins.touchSetMode(TouchTarget.P2, TouchTargetMode.Capacitive)` / `control.onEvent(EventBusSource.MICROBIT_ID_IO_P2, EventBusValue.MICROBIT_BUTTON_EVT_DOWN, ...)`（さわった瞬間） |
 | ボタンA | micro:bit 本体 | `input.onButtonPressed(Button.A, ...)`（スタート） |
 | ボタンB | micro:bit 本体 | `input.onButtonPressed(Button.B, ...)`（中断） |
 | スピーカー | micro:bit 本体（内蔵） | `music.playTone(...)` |

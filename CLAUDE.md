@@ -16,7 +16,7 @@
 | ジェスチャーセンサー | I2C | `grove.initGesture()` / `grove.onGesture` |
 | LEDテープ（NeoPixel 18個） | P0 | `neopixel.create(DigitalPin.P0, LANE, ...)` |
 | 4桁ディスプレイ | P1 | `grove.createDisplay(DigitalPin.P1, DigitalPin.P15)` |
-| タップパッド（アルミホイル） | P2 | `input.onPinPressed(TouchPin.P2, ...)`（静電容量モード） |
+| タップパッド（アルミホイル） | P2 | `control.onEvent(EventBusSource.MICROBIT_ID_IO_P2, EventBusValue.MICROBIT_BUTTON_EVT_DOWN, ...)`（静電容量モード。さわった瞬間に反応） |
 
 ## ゲームのルール
 - LEDテープは1本。左のふちを下から登り、てっぺんで折り返して右のふちを下りる（0〜8番＝左側、9〜17番＝右側。8番と9番がてっぺん）

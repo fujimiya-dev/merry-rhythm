@@ -18,7 +18,7 @@
 - 普通の TypeScript ではない。npm パッケージ、async/await、ジェネリクスの一部、クラスの一部機能などは使えない
 - 整数の割り算は `Math.idiv(a, b)`
 - 配列の要素削除は `array.removeAt(i)`
-- 並行処理は `control.inBackground(...)`。イベント（`onGesture`、`onPinPressed`、`onButtonPressed`）はそれぞれ別の流れで動く
+- 並行処理は `control.inBackground(...)`。イベント（`onGesture`、`control.onEvent`、`onButtonPressed`）はそれぞれ別の流れで動く
 - イベントの中で `basic.showIcon` などを使うときは第2引数に `0` を渡す（デフォルトだと 600ms 止まり、次の入力が遅れる）
 - 色は 24bit の数値（`neopixel.rgb(r,g,b)`、`neopixel.colors(NeoPixelColors.X)`）。暗くするときは r,g,b を取り出して割合をかける（`dim` 関数）
 - ブロック表示でも崩れないように書く：1つの `let` / `const` で複数の変数を宣言しない、`type` や `input`（名前空間と同じ名前）を変数名に使わない、`? :`（三項演算子）は `if` で書く
@@ -40,7 +40,7 @@
 6. **状態**：`notePos[]`, `noteType[]`（並列配列）、`score`, `combo`, `maxCombo`, `missCount`, `maxScore`, `flashColor`, `flashTimer`, `playing`, `quitRequested`（ボタンBで中断をたのまれたら true）
 7. **補助関数**：`mult(c)`, `leftAt(q,c)`, `rightAt(q,c)`, `dim(c,pct)`, `flash(c)`, `isTap(kind)`, `inWindow(i)`, `lateLimit(kind)`
 8. **描画**：`drawGesture(kind,pos)`（`pos` を LED の位置 `q` に変えて、頭としっぽを `drawGestureAt(kind,q,col)` で置く）, `drawTap(pos)`
-9. **判定**：`miss()`, `judge(move)`。`grove.onGesture` 4方向と `input.onPinPressed(TouchPin.P2)` から呼ぶ
+9. **判定**：`miss()`, `judge(move)`。`grove.onGesture` 4方向と、P2 をさわった瞬間（`control.onEvent` で `MICROBIT_BUTTON_EVT_DOWN`）から呼ぶ。`input.onPinPressed` は指を離したときに反応して遅れるので使わない。かわりに `input.pinIsPressed(TouchPin.P2)` を1回呼んで P2 をタッチ検出モードにしておく（`onPinPressed` も中でこれをしている）
 10. **ゲーム本体**：`startGame()`
 11. **待ち受け画面**：`showIdle()`（虹色・スコア0・ツリーのアイコン）。起動時と中断したときに呼ぶ
 12. **ボタンA** → `startGame()`。**ボタンB** → プレイ中なら `quitRequested = true`
@@ -65,8 +65,8 @@
 | `TRAVEL` | 14 | ノーツが速すぎて見えない → 増やす（判定とメロディは TRAVEL で計算するので、ずれない） |
 | `LANE` | 18 | LEDテープを切り直したら、その数にする（偶数。片側 = 半分） |
 | `RAMP` | 6 | タップの明るくなり方が速い → 増やす |
-| `TAP_LATE` | 2 | タップが合ってるのにMISS → 3 |
-| `GES_LATE` | 6 | ジェスチャーがMISSになりやすい → 8 |
+| `TAP_EARLY` / `TAP_LATE` | 3 / 4 | 早め・遅めにずれてMISS → 片方を増やし、もう片方を減らす（合計＋1 は 8 まで） |
+| `GES_EARLY` / `GES_LATE` | 6 / 10 | ジェスチャーがMISSになりやすい → `GES_LATE` を増やす |
 | `strip.setBrightness` | 40 | 電池で色が変・再起動する → 下げる |
 
 ## 既知の注意点

@@ -3,10 +3,12 @@ const LANE = 18          // LEDテープの数（左のふちを登って、て�
 const TRAVEL = 14        // ノーツが出てから端に着くまでのコマ数（LEDの数とは別。14コマ＝1.4秒）
 let stepMs = 200         // 1拍（8分音符）の時間。大きいほどゆっくり
 const RAMP = 6           // タップノーツが明るくなり始めてから最大になるまでのコマ数
-const TAP_EARLY = 1      // タップの判定の幅（前）
-const TAP_LATE = 2       // タップの判定の幅（後）
-const GES_EARLY = 2      // ジェスチャーの判定の幅（前）
-const GES_LATE = 6       // ジェスチャーの判定の幅（後・センサーの遅れ分）
+// 判定の幅（1コマ＝0.1秒）。ゆるめにしてある
+// タップは 0.8秒（8コマ）おきに来るので、前＋後＋1 が 8 をこえると次のノーツと幅が重なる
+const TAP_EARLY = 3      // タップの判定の幅（前）0.3秒。半分くらい明るくなったらOK
+const TAP_LATE = 4       // タップの判定の幅（後）0.4秒。いちばん明るくなるのを見てから叩きがちなので後ろを広め
+const GES_EARLY = 6      // ジェスチャーの判定の幅（前）0.6秒。光が半分くらい来たらOK
+const GES_LATE = 10      // ジェスチャーの判定の幅（後）1.0秒。センサーの遅れ 0.2〜0.5秒を見込む
 const FC_BONUS = 500     // フルコンボボーナス
 const VOLUME_PERCENT = 50   // 音の大きさ（もとの音量に対する割合％。50＝半分）
 const MUTE = true        // true にすると音を消す（一時的なミュート。音を出すときは false に戻す）
@@ -193,7 +195,10 @@ grove.onGesture(GroveGesture.Up, function () { judge(UP) })
 grove.onGesture(GroveGesture.Down, function () { judge(DOWN) })
 grove.onGesture(GroveGesture.Left, function () { judge(LEFT) })
 grove.onGesture(GroveGesture.Right, function () { judge(RIGHT) })
-input.onPinPressed(TouchPin.P2, function () { judge(TAP) })
+// さわった瞬間に判定する（onPinPressed は指を離したときに反応するので遅れる）
+// ピンには「さわった瞬間」のブロックがないので、onPinPressed の中身と同じことを DOWN で行う
+input.pinIsPressed(TouchPin.P2)   // P2 をタッチ検出モードにする（onPinPressed も中でこれをしている）
+control.onEvent(EventBusSource.MICROBIT_ID_IO_P2, EventBusValue.MICROBIT_BUTTON_EVT_DOWN, function () { judge(TAP) })
 
 // ===== ゲーム本体 =====
 function startGame() {

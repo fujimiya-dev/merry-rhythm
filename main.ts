@@ -10,8 +10,8 @@ const TAP_LATE = 4       // タップの判定の幅（後）0.4秒。いちば�
 const GES_EARLY = 6      // ジェスチャーの判定の幅（前）0.6秒。光が半分くらい来たらOK
 const GES_LATE = 10      // ジェスチャーの判定の幅（後）1.0秒。センサーの遅れ 0.2〜0.5秒を見込む
 const FC_BONUS = 500     // フルコンボボーナス
-const VOLUME_PERCENT = 50   // 音の大きさ（もとの音量に対する割合％。50＝半分）
-const MUTE = true        // true にすると音を消す（一時的なミュート。音を出すときは false に戻す）
+const VOLUME_PERCENT = 10   // 音の大きさ（もとの音量に対する割合％。10＝1割）
+const MUTE = false       // true にすると音を消す（一時的なミュート。音を出すときは false に戻す）
 
 // ノーツの種類
 const UP = 0

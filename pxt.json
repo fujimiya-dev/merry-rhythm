@@ -16,7 +16,7 @@
         "test.ts"
     ],
     "targetVersions": {
-        "target": "9.0.12",
+        "target": "9.0.13",
         "targetId": "microbit"
     },
     "supportedTargets": [

@@ -10,7 +10,7 @@ const TAP_LATE = 4       // タップの判定の幅（後）0.4秒。いちば�
 const GES_EARLY = 6      // ジェスチャーの判定の幅（前）0.6秒。光が半分くらい来たらOK
 const GES_LATE = 10      // ジェスチャーの判定の幅（後）1.0秒。センサーの遅れ 0.2〜0.5秒を見込む
 const FC_BONUS = 500     // フルコンボボーナス
-const VOLUME_PERCENT = 10   // 音の大きさ（もとの音量に対する割合％。10＝1割）
+const VOLUME_PERCENT = 5    // 音の大きさ（もとの音量に対する割合％。5＝5％）
 const MUTE = false       // true にすると音を消す（一時的なミュート。音を出すときは false に戻す）
 
 // ノーツの種類
@@ -32,17 +32,14 @@ else music.setVolume(Math.idiv(music.volume() * VOLUME_PERCENT, 100))
 
 const HALF = Math.idiv(LANE, 2)   // 片側のLEDの数（下から 0〜HALF-1、HALF-1 がてっぺん）
 
-// ジェスチャーノーツの色（補助。動きで見分けるのがメイン）
-const colors = [
-    neopixel.colors(NeoPixelColors.Blue),     // 上
-    neopixel.colors(NeoPixelColors.Purple),   // 下
-    neopixel.rgb(0, 255, 255),                // 左
-    neopixel.colors(NeoPixelColors.White)     // 右
-]
-const GOLD = neopixel.rgb(255, 160, 0)
+// プレイ中のLEDテープは譜面だけを出す（判定は micro:bit、スコアは4桁ディスプレイで出す）
+const GOLD = neopixel.rgb(255, 160, 0)                  // タップノーツ
+const WHITE = neopixel.colors(NeoPixelColors.White)     // ジェスチャーノーツ（4方向とも白。向きは動きで見分ける）
+// 結果発表のツリーの色（S＝金、A＝緑、B＝青、C＝赤）
 const GREEN = neopixel.colors(NeoPixelColors.Green)
 const RED = neopixel.colors(NeoPixelColors.Red)
 const BLUE = neopixel.colors(NeoPixelColors.Blue)
+const GAUGE_PCT = 40     // ジェスチャーのゲージの明るさ（％）。端に着いた瞬間だけ 100％で光る
 
 // ===== ジングルベル（サビ） =====
 const C = 523
@@ -88,14 +85,13 @@ function makeChart(): number[] {
 // ===== ゲームの状態 =====
 let notePos: number[] = []
 let noteType: number[] = []
+let noteDone: boolean[] = []   // 判定ずみ（もう判定しない・MISSにしない。光は端に着くまで出す）
 let chart: number[] = []
 let score = 0
 let combo = 0
 let maxCombo = 0
 let missCount = 0
 let maxScore = 0
-let flashColor = 0
-let flashTimer = 0
 let playing = false
 let quitRequested = false   // ボタンBで中断をたのまれたら true
 
@@ -112,16 +108,12 @@ function leftAt(q: number, c: number) {
 function rightAt(q: number, c: number) {
     if (q >= 0 && q < HALF) strip.setPixelColor(LANE - 1 - q, c)
 }
-// 色を暗くする（しっぽ用）
+// 色を暗くする（タップの明るさ・ジェスチャーのゲージ用）
 function dim(c: number, pct: number): number {
     let r = (c >> 16) & 255
     let g = (c >> 8) & 255
     let b = c & 255
     return neopixel.rgb(Math.idiv(r * pct, 100), Math.idiv(g * pct, 100), Math.idiv(b * pct, 100))
-}
-function flash(c: number) {
-    flashColor = c
-    flashTimer = 2
 }
 function isTap(kind: number): boolean {
     return kind == TAP
@@ -144,11 +136,12 @@ function drawGestureAt(kind: number, q: number, col: number) {
     if (kind == LEFT) leftAt(q, col)
     if (kind == RIGHT) rightAt(q, col)
 }
+// ゲージ式：通ったところは光ったまま残り、だんだん伸びる。端に着いた瞬間（pos == TRAVEL）は全部 100％で光る
 function drawGesture(kind: number, pos: number) {
-    let c = colors[kind]
     let q = Math.idiv(pos * (HALF - 1), TRAVEL)   // コマの位置（0〜TRAVEL）→ LEDの位置（0〜HALF-1）
-    drawGestureAt(kind, q - 1, dim(c, 40))        // しっぽ（頭の1つ後ろ）
-    drawGestureAt(kind, q, c)                     // 頭
+    let c = dim(WHITE, GAUGE_PCT)
+    if (pos == TRAVEL) c = WHITE                  // 着いた！の合図
+    for (let i = 0; i <= q; i++) drawGestureAt(kind, i, c)
 }
 function drawTap(pos: number) {
     let start = TRAVEL - RAMP
@@ -162,7 +155,6 @@ function drawTap(pos: number) {
 function miss() {
     combo = 0
     missCount++
-    flash(RED)
     basic.showIcon(IconNames.No, 0)
 }
 
@@ -172,6 +164,7 @@ function judge(move: number) {
     if (!playing) return
     let best = -1
     for (let i = 0; i < notePos.length; i++) {
+        if (noteDone[i]) continue                         // 判定ずみは無視
         if (isTap(noteType[i]) != isTap(move)) continue   // 種類ちがいは無視
         if (!inWindow(i)) continue
         if (best < 0 || notePos[i] > notePos[best]) best = i
@@ -181,13 +174,11 @@ function judge(move: number) {
         combo++                                           // GOOD
         if (combo > maxCombo) maxCombo = combo
         score += Math.round(100 * mult(combo))
-        flash(GREEN)
         basic.showIcon(IconNames.Yes, 0)
     } else {
         miss()                                            // ジェスチャーの向きちがい
     }
-    notePos.removeAt(best)
-    noteType.removeAt(best)
+    noteDone[best] = true      // 消さずに判定ずみにする（光は譜面どおり最後まで出す）
     display.show(score)
 }
 
@@ -209,9 +200,9 @@ function startGame() {
     combo = 0
     maxCombo = 0
     missCount = 0
-    flashTimer = 0
     notePos = []
     noteType = []
+    noteDone = []
 
     chart = makeChart()
     let noteCount = 0
@@ -228,13 +219,18 @@ function startGame() {
     const total = songLen * 2 + TRAVEL + GES_LATE + 2
     for (let k = 0; k < total; k++) {
         if (quitRequested) break                 // ボタンBで中断
-        // 1. ノーツを1コマ進める（判定の幅を過ぎたらMISS）
+        // 1. ノーツを1コマ進める
+        //    判定ずみ：端を過ぎたら（もう描かないので）消すだけ
+        //    まだ：判定の幅を過ぎたら消して MISS
         for (let i = notePos.length - 1; i >= 0; i--) {
             notePos[i]++
-            if (notePos[i] > lateLimit(noteType[i])) {
+            let gone = false
+            if (noteDone[i]) gone = notePos[i] > TRAVEL
+            else if (notePos[i] > lateLimit(noteType[i])) { gone = true; miss() }
+            if (gone) {
                 notePos.removeAt(i)
                 noteType.removeAt(i)
-                miss()
+                noteDone.removeAt(i)
             }
         }
         // 2. 譜面どおりにノーツを出す（端に着くのは TRAVEL コマ後）
@@ -243,6 +239,7 @@ function startGame() {
             if (s < songLen && chart[s] >= 0) {
                 notePos.push(0)
                 noteType.push(chart[s])
+                noteDone.push(false)
             }
         }
         // 3. ノーツが端に着くタイミングでメロディ
@@ -263,13 +260,6 @@ function startGame() {
         for (let i = 0; i < notePos.length; i++) {
             if (!isTap(noteType[i]) && notePos[i] <= TRAVEL) drawGesture(noteType[i], notePos[i])
         }
-        if (flashTimer > 0) {                    // GOOD＝緑、MISS＝赤（星のまわり）
-            leftAt(HALF - 1, flashColor)
-            rightAt(HALF - 1, flashColor)
-            leftAt(HALF - 2, flashColor)
-            rightAt(HALF - 2, flashColor)
-            flashTimer--
-        }
         strip.show()
         basic.pause(tickMs)
     }
@@ -278,6 +268,7 @@ function startGame() {
     if (quitRequested) {
         notePos = []
         noteType = []
+        noteDone = []
         music.stopAllSounds()
         playing = false
         showIdle()
@@ -297,7 +288,7 @@ function startGame() {
     if (rate >= 90) { rank = "S"; rankColor = GOLD }
     else if (rate >= 70) { rank = "A"; rankColor = GREEN }
     else if (rate >= 50) { rank = "B"; rankColor = BLUE }
-    strip.showColor(rankColor)
+    strip.showColor(rankColor)                   // ツリー全体をランクの色に
     music.startMelody(music.builtInMelody(Melodies.PowerUp), MelodyOptions.Once)
     basic.showString(rank)
     basic.pause(1500)

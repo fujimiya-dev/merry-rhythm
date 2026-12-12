@@ -45,6 +45,7 @@ const GREEN = neopixel.colors(NeoPixelColors.Green)
 const RED = neopixel.colors(NeoPixelColors.Red)
 const BLUE = neopixel.colors(NeoPixelColors.Blue)
 const GAUGE_PCT = 40     // ジェスチャーのゲージの明るさ（％）。端に着いた瞬間だけ 100％で光る
+const JUDGE_SHOW = 3     // micro:bit の ✓／✗ を出しておくコマ数（約0.2〜0.3秒でパッと消す。続けて GOOD でも毎回点滅して見える）
 
 // ===== ジングルベル（サビ） =====
 const C = 523
@@ -100,6 +101,7 @@ let maxCombo = 0
 let missCount = 0
 let playing = false
 let quitRequested = false   // ボタンBで中断をたのまれたら true
+let judgeTimer = 0          // ✓／✗ を消すまでの残りコマ数（0 のときは何も出していない）
 
 // ===== 便利な関数 =====
 // 片側の「下からq番目」のLEDを光らせる
@@ -173,6 +175,7 @@ function miss() {
     combo = 0
     missCount++
     basic.showIcon(IconNames.No, 0)
+    judgeTimer = JUDGE_SHOW
 }
 
 // ===== 判定 =====
@@ -197,6 +200,7 @@ function judge(move: number) {
     if (combo > maxCombo) maxCombo = combo
     score += GOOD_POINT
     basic.showIcon(IconNames.Yes, 0)
+    judgeTimer = JUDGE_SHOW
     noteDone[best] = true      // 消さずに判定ずみにする（光は譜面どおり最後まで出す）
     display.show(score)
 }
@@ -226,6 +230,7 @@ function startGame() {
     combo = 0
     maxCombo = 0
     missCount = 0
+    judgeTimer = 0
     notePos = []
     noteType = []
     noteDone = []
@@ -241,6 +246,11 @@ function startGame() {
     const total = songLen * 2 + TRAVEL + GES_TRAVEL + GES_LATE + 2
     for (let k = 0; k < total; k++) {
         if (quitRequested) break                 // ボタンBで中断
+        // 0. ✓／✗ を出してから JUDGE_SHOW コマたったら消す
+        if (judgeTimer > 0) {
+            judgeTimer--
+            if (judgeTimer == 0) basic.clearScreen()
+        }
         // 1. ノーツを1コマ進める
         //    判定ずみ：端を過ぎたら（もう描かないので）消すだけ
         //    まだ：判定の幅を過ぎたら消して MISS

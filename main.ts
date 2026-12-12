@@ -10,7 +10,7 @@ const TAP_FLASH = 2      // タップノーツが拍の頭でパッと光って�
 const TAP_EARLY = 3      // タップの判定の幅（前）0.3秒。曲に合わせて少し早めに叩いてもOK
 const TAP_LATE = 4       // タップの判定の幅（後）0.4秒。光ったのを見てから叩くと遅れるので後ろを広め
 const GES_EARLY = 6      // ジェスチャーの判定の幅（満ちる前）0.6秒。GES_TRAVEL と同じ＝ゲージが伸び始めた瞬間（拍）からOK
-const GES_LATE = 10      // ジェスチャーの判定の幅（満ちた後）1.0秒。センサーの遅れ 0.2〜0.5秒を見込む
+const GES_LATE = 20      // ジェスチャーの判定の幅（満ちた後）2.0秒。センサーの遅れや振りおくれを見込む（次のジェスチャーまで3.2秒あるので重ならない）
 const GOOD_POINT = 100   // GOOD 1回の点数（コンボ倍率・ボーナスなし）。32ノーツで満点 3,200
 // ランクはミスの数で決める：0ミス＝S、RANK_A_MISS まで＝A、RANK_B_MISS まで＝B、それより多い＝C
 const RANK_A_MISS = 5
@@ -191,14 +191,12 @@ function judge(move: number) {
         if (d < bd || (d == bd && notePos[i] > notePos[best])) best = i
     }
     if (best < 0) return
-    if (noteType[best] == move) {
-        combo++                                           // GOOD
-        if (combo > maxCombo) maxCombo = combo
-        score += GOOD_POINT
-        basic.showIcon(IconNames.Yes, 0)
-    } else {
-        miss()                                            // ジェスチャーの向きちがい
-    }
+    // ジェスチャーの向きちがいは MISS にせず無視する（判定の幅の間なら、もう一度振ればよい）
+    if (noteType[best] != move) return
+    combo++                                               // GOOD
+    if (combo > maxCombo) maxCombo = combo
+    score += GOOD_POINT
+    basic.showIcon(IconNames.Yes, 0)
     noteDone[best] = true      // 消さずに判定ずみにする（光は譜面どおり最後まで出す）
     display.show(score)
 }

@@ -66,7 +66,7 @@
 | `LANE` | 18 | LEDテープを切り直したら、その数にする（偶数。片側 = 半分） |
 | `TAP_FLASH` | 2 | タップの光が短くて見落とす → 3 に（`TAP_LATE` + 1 まで） |
 | `TAP_EARLY` / `TAP_LATE` | 3 / 4 | 早め・遅めにずれてMISS → 片方を増やし、もう片方を減らす（合計＋1 は 8 まで） |
-| `GES_EARLY` / `GES_LATE` | 6 / 10 | ジェスチャーがMISSになりやすい → `GES_LATE` を増やす |
+| `GES_EARLY` / `GES_LATE` | 6 / 20 | ジェスチャーがMISSになりやすい → `GES_LATE` を増やす（`GES_TRAVEL` + `GES_LATE` が 32 未満まで。次のジェスチャーと重ならないように） |
 | `strip.setBrightness` | 40 | 電池で色が変・再起動する → 下げる |
 
 ## 既知の注意点

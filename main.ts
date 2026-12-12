@@ -2,13 +2,15 @@
 const LANE = 18          // LEDテープの数（左のふちを登って、てっぺんで折り返し、右のふちを下りる）
 const TRAVEL = 14        // ノーツが出てから端に着くまでのコマ数（LEDの数とは別。14コマ＝1.4秒）
 let stepMs = 200         // 1拍（8分音符）の時間。大きいほどゆっくり
-const RAMP = 6           // タップノーツが明るくなり始めてから最大になるまでのコマ数
+const RAMP = 6           // タップノーツが明るくなり始めてから最大になるまでのコマ数（いちばん長いとき）
+                         // 前のタップとの間がせまいときは、間に1コマ暗いところができるよう自動で短くなる
 // 判定の幅（1コマ＝0.1秒）。ゆるめにしてある
-// タップは 0.8秒（8コマ）おきに来るので、前＋後＋1 が 8 をこえると次のノーツと幅が重なる
+// 音と音の間がせまいところでは幅がとなりのノーツと重なるが、そのときは「いちばん近いノーツ」を判定する
 const TAP_EARLY = 3      // タップの判定の幅（前）0.3秒。半分くらい明るくなったらOK
 const TAP_LATE = 4       // タップの判定の幅（後）0.4秒。いちばん明るくなるのを見てから叩きがちなので後ろを広め
 const GES_EARLY = 6      // ジェスチャーの判定の幅（前）0.6秒。光が半分くらい来たらOK
 const GES_LATE = 10      // ジェスチャーの判定の幅（後）1.0秒。センサーの遅れ 0.2〜0.5秒を見込む
+const GOOD_POINT = 50     // GOOD 1回の点数（×コンボ倍率）。4桁ディスプレイ（9999まで）に満点がおさまるよう 50
 const FC_BONUS = 500     // フルコンボボーナス
 const VOLUME_PERCENT = 5    // 音の大きさ（もとの音量に対する割合％。5＝5％）
 const MUTE = false       // true にすると音を消す（一時的なミュート。音を出すときは false に戻す）
@@ -69,15 +71,32 @@ for (let i = 0; i < melody.length; i++) {
 }
 
 // ===== 譜面 =====
-// 32拍ごとに、最初の16拍は4拍ごとにタップ、24拍目でジェスチャー。
-// ジェスチャーが流れている間はタップを休む。
+// 1音1ノーツ：メロディの音が鳴る拍に、かならずノーツを1つ置く。
+// 4小節（32拍）ごとの最後の音（のばす音）はジェスチャー（向きはランダム）、ほかはタップ。
+let rampAt: number[] = []   // タップノーツが明るくなるのにかけるコマ数（拍ごと）
 function makeChart(): number[] {
     let c: number[] = []
     for (let s = 0; s < songLen; s++) c.push(-1)
     for (let s = 0; s < songLen; s++) {
-        let r = s % 32
-        if (r == 24) c[s] = randint(0, 3)
-        else if (s % 4 == 0 && (r < 16)) c[s] = TAP
+        if (toneAt[s] > 0) c[s] = TAP
+    }
+    // 32拍ごとの最後の音をジェスチャーにする
+    for (let b = 0; b < songLen; b += 32) {
+        let last = -1
+        for (let s = b; s < b + 32 && s < songLen; s++) if (toneAt[s] > 0) last = s
+        if (last >= 0) c[last] = randint(0, 3)
+    }
+    // タップの明るくなり方：前のタップとの間（コマ）− 1 と RAMP の小さいほう
+    // （間が2コマなら1コマ：「暗い → 明るい」の点滅になり、続けて来ても1つずつ見分けられる）
+    rampAt = []
+    let prev = -1
+    for (let s = 0; s < songLen; s++) {
+        let r = RAMP
+        if (c[s] == TAP) {
+            if (prev >= 0) r = Math.min(RAMP, (s - prev) * 2 - 1)
+            prev = s
+        }
+        rampAt.push(r)
     }
     return c
 }
@@ -86,6 +105,7 @@ function makeChart(): number[] {
 let notePos: number[] = []
 let noteType: number[] = []
 let noteDone: boolean[] = []   // 判定ずみ（もう判定しない・MISSにしない。光は端に着くまで出す）
+let noteRamp: number[] = []    // タップノーツが明るくなるのにかけるコマ数
 let chart: number[] = []
 let score = 0
 let combo = 0
@@ -143,10 +163,19 @@ function drawGesture(kind: number, pos: number) {
     if (pos == TRAVEL) c = WHITE                  // 着いた！の合図
     for (let i = 0; i <= q; i++) drawGestureAt(kind, i, c)
 }
-function drawTap(pos: number) {
-    let start = TRAVEL - RAMP
-    if (pos <= start || pos > TRAVEL) return
-    let pct = Math.idiv((pos - start) * 100, RAMP)   // だんだん明るく
+// タップノーツ1つの明るさ（％）。ramp コマかけてだんだん明るくなり、端に着いた瞬間に 100％
+function tapPct(pos: number, ramp: number): number {
+    let start = TRAVEL - ramp
+    if (pos <= start || pos > TRAVEL) return 0
+    return Math.idiv((pos - start) * 100, ramp)
+}
+// 全部のタップノーツのうち、いちばん明るいものでツリー全体を光らせる
+function drawTaps() {
+    let pct = 0
+    for (let i = 0; i < notePos.length; i++) {
+        if (isTap(noteType[i])) pct = Math.max(pct, tapPct(notePos[i], noteRamp[i]))
+    }
+    if (pct == 0) return
     let c = dim(GOLD, pct)
     for (let i = 0; i < LANE; i++) strip.setPixelColor(i, c)
 }
@@ -167,13 +196,17 @@ function judge(move: number) {
         if (noteDone[i]) continue                         // 判定ずみは無視
         if (isTap(noteType[i]) != isTap(move)) continue   // 種類ちがいは無視
         if (!inWindow(i)) continue
-        if (best < 0 || notePos[i] > notePos[best]) best = i
+        // 端に着く瞬間（TRAVEL）にいちばん近いノーツを選ぶ。同じ近さなら先に来たほう（pos が大きいほう）
+        if (best < 0) { best = i; continue }
+        let d = Math.abs(notePos[i] - TRAVEL)
+        let bd = Math.abs(notePos[best] - TRAVEL)
+        if (d < bd || (d == bd && notePos[i] > notePos[best])) best = i
     }
     if (best < 0) return
     if (noteType[best] == move) {
         combo++                                           // GOOD
         if (combo > maxCombo) maxCombo = combo
-        score += Math.round(100 * mult(combo))
+        score += Math.round(GOOD_POINT * mult(combo))
         basic.showIcon(IconNames.Yes, 0)
     } else {
         miss()                                            // ジェスチャーの向きちがい
@@ -203,12 +236,13 @@ function startGame() {
     notePos = []
     noteType = []
     noteDone = []
+    noteRamp = []
 
     chart = makeChart()
     let noteCount = 0
     for (let s = 0; s < songLen; s++) if (chart[s] >= 0) noteCount++
     maxScore = FC_BONUS
-    for (let c = 1; c <= noteCount; c++) maxScore += Math.round(100 * mult(c))
+    for (let c = 1; c <= noteCount; c++) maxScore += Math.round(GOOD_POINT * mult(c))
 
     display.show(0)
     strip.clear()
@@ -231,6 +265,7 @@ function startGame() {
                 notePos.removeAt(i)
                 noteType.removeAt(i)
                 noteDone.removeAt(i)
+                noteRamp.removeAt(i)
             }
         }
         // 2. 譜面どおりにノーツを出す（端に着くのは TRAVEL コマ後）
@@ -240,6 +275,7 @@ function startGame() {
                 notePos.push(0)
                 noteType.push(chart[s])
                 noteDone.push(false)
+                noteRamp.push(rampAt[s])
             }
         }
         // 3. ノーツが端に着くタイミングでメロディ
@@ -254,9 +290,7 @@ function startGame() {
         }
         // 4. LEDテープに描く
         strip.clear()
-        for (let i = 0; i < notePos.length; i++) {
-            if (isTap(noteType[i])) drawTap(notePos[i])
-        }
+        drawTaps()
         for (let i = 0; i < notePos.length; i++) {
             if (!isTap(noteType[i]) && notePos[i] <= TRAVEL) drawGesture(noteType[i], notePos[i])
         }
@@ -269,6 +303,7 @@ function startGame() {
         notePos = []
         noteType = []
         noteDone = []
+        noteRamp = []
         music.stopAllSounds()
         playing = false
         showIdle()

@@ -25,7 +25,8 @@
 | LEDテープ | P0 | `neopixel.create(DigitalPin.P0, 18, NeoPixelMode.RGB)` |
 | 4桁ディスプレイ | P1 | `grove.createDisplay(DigitalPin.P1, DigitalPin.P15)` |
 | タップパッド（アルミホイル） | P2（ワニ口クリップ） | `pins.touchSetMode(TouchTarget.P2, TouchTargetMode.Capacitive)` / `input.onPinPressed(TouchPin.P2, ...)` |
-| ボタンA | micro:bit 本体 | `input.onButtonPressed(Button.A, ...)` |
+| ボタンA | micro:bit 本体 | `input.onButtonPressed(Button.A, ...)`（スタート） |
+| ボタンB | micro:bit 本体 | `input.onButtonPressed(Button.B, ...)`（中断） |
 | スピーカー | micro:bit 本体（内蔵） | `music.playTone(...)` |
 
 - タッチに使えるのは P0・P1・P2 だけ。だから赤色LEDを外して P2 をタップパッドにした

@@ -37,24 +37,26 @@
 3. **色**：ジェスチャーの色4つ、GOLD / GREEN / RED / BLUE
 4. **メロディ**：`melody`（周波数）と `lengths`（拍数）→ 拍ごとの表 `toneAt[s]`, `durAt[s]` に展開。`songLen` = 128
 5. **譜面**：`makeChart()` が 03_game_spec.md のルールで `chart[s]`（-1 / 0〜4）を作る
-6. **状態**：`notePos[]`, `noteType[]`（並列配列）、`score`, `combo`, `maxCombo`, `missCount`, `maxScore`, `flashColor`, `flashTimer`, `playing`
+6. **状態**：`notePos[]`, `noteType[]`（並列配列）、`score`, `combo`, `maxCombo`, `missCount`, `maxScore`, `flashColor`, `flashTimer`, `playing`, `quitRequested`（ボタンBで中断をたのまれたら true）
 7. **補助関数**：`mult(c)`, `leftAt(q,c)`, `rightAt(q,c)`, `dim(c,pct)`, `flash(c)`, `isTap(kind)`, `inWindow(i)`, `lateLimit(kind)`
 8. **描画**：`drawGesture(kind,pos)`（`pos` を LED の位置 `q` に変えて、頭としっぽを `drawGestureAt(kind,q,col)` で置く）, `drawTap(pos)`
 9. **判定**：`miss()`, `judge(move)`。`grove.onGesture` 4方向と `input.onPinPressed(TouchPin.P2)` から呼ぶ
 10. **ゲーム本体**：`startGame()`
-11. **ボタンA** → `startGame()`。待ち受け画面の表示
+11. **待ち受け画面**：`showIdle()`（虹色・スコア0・ツリーのアイコン）。起動時と中断したときに呼ぶ
+12. **ボタンA** → `startGame()`。**ボタンB** → プレイ中なら `quitRequested = true`
 
 ## startGame() のメインループ（1周＝1コマ＝`stepMs/2` ms）
 全コマ数：`songLen × 2 + TRAVEL + GES_LATE + 2`
 
 各コマで、この順番で処理する：
+0. **中断の確認**：`quitRequested` なら `break`
 1. **ノーツを進める**：全ノーツの `pos++`。`pos > lateLimit(kind)` なら消して `miss()`（配列は後ろから回す）
 2. **ノーツを出す**：コマが偶数なら `s = k/2`。`chart[s] >= 0` なら `pos=0` で追加
 3. **メロディ**：`kk = k - TRAVEL` が 0以上の偶数なら `s = kk/2` の音を `control.inBackground` で鳴らす
 4. **描画**：`strip.clear()` → タップ → ジェスチャー → 判定の光（`flashTimer` を1減らす）→ `strip.show()`
 5. `basic.pause(stepMs/2)`
 
-ループのあと結果発表（03_game_spec.md「画面の流れ」）。
+ループのあと、中断したときはノーツを消して `music.stopAllSounds()` → `showIdle()` で終わり。そうでなければ結果発表（03_game_spec.md「画面の流れ」）。
 
 ## 調整値
 | 値 | 初期値 | こう感じたら |

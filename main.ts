@@ -95,6 +95,7 @@ let maxScore = 0
 let flashColor = 0
 let flashTimer = 0
 let playing = false
+let quitRequested = false   // ボタンBで中断をたのまれたら true
 
 // ===== 便利な関数 =====
 function mult(c: number): number {
@@ -198,6 +199,7 @@ input.onPinPressed(TouchPin.P2, function () { judge(TAP) })
 function startGame() {
     if (playing) return
     playing = true
+    quitRequested = false
     score = 0
     combo = 0
     maxCombo = 0
@@ -220,6 +222,7 @@ function startGame() {
     const tickMs = Math.idiv(stepMs, 2)          // 光は半拍（1コマ）ごとに動く
     const total = songLen * 2 + TRAVEL + GES_LATE + 2
     for (let k = 0; k < total; k++) {
+        if (quitRequested) break                 // ボタンBで中断
         // 1. ノーツを1コマ進める（判定の幅を過ぎたらMISS）
         for (let i = notePos.length - 1; i >= 0; i--) {
             notePos[i]++
@@ -266,6 +269,16 @@ function startGame() {
         basic.pause(tickMs)
     }
 
+    // ===== 中断したとき：結果は出さずに待ち受け画面へ =====
+    if (quitRequested) {
+        notePos = []
+        noteType = []
+        music.stopAllSounds()
+        playing = false
+        showIdle()
+        return
+    }
+
     // ===== 結果発表 =====
     playing = false
     if (missCount == 0) {
@@ -287,16 +300,24 @@ function startGame() {
     basic.showNumber(maxCombo)
 }
 
-input.onButtonPressed(Button.A, function () { startGame() })
+// ===== 待ち受け画面 =====
+function showIdle() {
+    strip.showRainbow(1, 360)
+    display.show(0)
+    // クリスマスツリー（IconNames にツリーはないので自分で描く）
+    basic.showLeds(`
+        . . # . .
+        . # # # .
+        # # # # #
+        . # # # .
+        # # # # #
+        `)
+}
 
-// 待ち受け画面
-strip.showRainbow(1, 360)
-display.show(0)
-// クリスマスツリー（IconNames にツリーはないので自分で描く）
-basic.showLeds(`
-    . . # . .
-    . # # # .
-    # # # # #
-    . # # # .
-    # # # # #
-    `)
+input.onButtonPressed(Button.A, function () { startGame() })
+// プレイ中にボタンBでゲームを中断する（待ち受け中は何もしない）
+input.onButtonPressed(Button.B, function () {
+    if (playing) quitRequested = true
+})
+
+showIdle()

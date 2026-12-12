@@ -1,14 +1,14 @@
 // ===== 設定（ここを調整する） =====
 const LANE = 18          // LEDテープの数（左のふちを登って、てっぺんで折り返し、右のふちを下りる）
-const TRAVEL = 14        // タップノーツが明るくなり始めて拍に着くまでの見こみ時間（コマ）。曲はこのぶん遅れて始まる（LEDの数とは別。14コマ＝1.4秒）
+const TRAVEL = 14        // タップノーツを出してから拍に着く（光る）までのコマ数。曲はこのぶん遅れて始まる（14コマ＝1.4秒）
 const GES_TRAVEL = 6     // ジェスチャーノーツのゲージが満ちるまでのコマ数（6コマ＝0.6秒）。ゲージは拍ちょうどに伸び始める
 let stepMs = 200         // 1ステップの時間（1拍＝4ステップ）。大きいほどゆっくり
-const RAMP = 6           // タップノーツが明るくなり始めてから最大になるまでのコマ数
+const TAP_FLASH = 2      // タップノーツが拍の頭でパッと光っている長さ（コマ）。2コマ＝0.2秒
 // 判定の幅（1コマ＝0.1秒）。ゆるめにしてある
 // タップは1拍（8コマ）おきなので、前＋後＋1 が 8 以下ならとなりのノーツと幅が重ならない
 // （重なったときは「いちばん近いノーツ」を判定する）
-const TAP_EARLY = 3      // タップの判定の幅（前）0.3秒。半分くらい明るくなったらOK
-const TAP_LATE = 4       // タップの判定の幅（後）0.4秒。いちばん明るくなるのを見てから叩きがちなので後ろを広め
+const TAP_EARLY = 3      // タップの判定の幅（前）0.3秒。曲に合わせて少し早めに叩いてもOK
+const TAP_LATE = 4       // タップの判定の幅（後）0.4秒。光ったのを見てから叩くと遅れるので後ろを広め
 const GES_EARLY = 6      // ジェスチャーの判定の幅（満ちる前）0.6秒。GES_TRAVEL と同じ＝ゲージが伸び始めた瞬間（拍）からOK
 const GES_LATE = 10      // ジェスチャーの判定の幅（満ちた後）1.0秒。センサーの遅れ 0.2〜0.5秒を見込む
 const GOOD_POINT = 100    // GOOD 1回の点数（×コンボ倍率）。満点が4桁ディスプレイ（9999まで）におさまるようにする（今は 8,850）
@@ -113,7 +113,7 @@ function leftAt(q: number, c: number) {
 function rightAt(q: number, c: number) {
     if (q >= 0 && q < HALF) strip.setPixelColor(LANE - 1 - q, c)
 }
-// 色を暗くする（タップの明るさ・ジェスチャーのゲージ用）
+// 色を暗くする（ジェスチャーのゲージ用）
 function dim(c: number, pct: number): number {
     let r = (c >> 16) & 255
     let g = (c >> 8) & 255
@@ -153,21 +153,23 @@ function drawGesture(kind: number, pos: number) {
     if (pos == GES_TRAVEL) c = WHITE              // 着いた！の合図
     for (let i = 0; i <= q; i++) drawGestureAt(kind, i, c)
 }
-// タップノーツ1つの明るさ（％）。RAMP コマかけてだんだん明るくなり、端に着いた瞬間に 100％
-function tapPct(pos: number): number {
-    let start = TRAVEL - RAMP
-    if (pos <= start || pos > TRAVEL) return 0
-    return Math.idiv((pos - start) * 100, RAMP)
+// タップノーツが光っているか：拍の頭（pos == TRAVEL）でパッと光り、TAP_FLASH コマでパッと消える
+function tapLit(pos: number): boolean {
+    return pos >= TRAVEL && pos < TRAVEL + TAP_FLASH
 }
-// 全部のタップノーツのうち、いちばん明るいものでツリー全体を光らせる
+// タップノーツが1つでも光っていたら、ツリー全体を金色（100％）にする
 function drawTaps() {
-    let pct = 0
     for (let i = 0; i < notePos.length; i++) {
-        if (isTap(noteType[i])) pct = Math.max(pct, tapPct(notePos[i]))
+        if (isTap(noteType[i]) && tapLit(notePos[i])) {
+            for (let j = 0; j < LANE; j++) strip.setPixelColor(j, GOLD)
+            return
+        }
     }
-    if (pct == 0) return
-    let c = dim(GOLD, pct)
-    for (let i = 0; i < LANE; i++) strip.setPixelColor(i, c)
+}
+// 光を出し終わるコマ（判定ずみのノーツはここを過ぎたら消す）
+function drawEnd(kind: number): number {
+    if (isTap(kind)) return TRAVEL + TAP_FLASH - 1
+    return GES_TRAVEL
 }
 
 // ===== MISS =====
@@ -255,7 +257,7 @@ function startGame() {
         for (let i = notePos.length - 1; i >= 0; i--) {
             notePos[i]++
             let gone = false
-            if (noteDone[i]) gone = notePos[i] > travelOf(noteType[i])
+            if (noteDone[i]) gone = notePos[i] > drawEnd(noteType[i])
             else if (notePos[i] > lateLimit(noteType[i])) { gone = true; miss() }
             if (gone) {
                 notePos.removeAt(i)

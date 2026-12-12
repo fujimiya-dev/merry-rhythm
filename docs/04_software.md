@@ -32,14 +32,14 @@
 | `docs/` | 設計資料（このフォルダ） |
 
 ## main.ts の構成（上から順に）
-1. **設定**：`LANE`, `TRAVEL`, `GES_TRAVEL`, `stepMs`, `RAMP`, `TAP_EARLY`, `TAP_LATE`, `GES_EARLY`, `GES_LATE`, `GOOD_POINT`, `FC_BONUS`、ノーツ番号 `UP=0, DOWN=1, LEFT=2, RIGHT=3, TAP=4`
+1. **設定**：`LANE`, `TRAVEL`, `GES_TRAVEL`, `stepMs`, `TAP_FLASH`, `TAP_EARLY`, `TAP_LATE`, `GES_EARLY`, `GES_LATE`, `GOOD_POINT`, `FC_BONUS`、ノーツ番号 `UP=0, DOWN=1, LEFT=2, RIGHT=3, TAP=4`
 2. **部品の準備**：strip（P0, 18個, 明るさ40）、display（P1/P15）、`grove.initGesture()`、P2 を静電容量モードに。`HALF = LANE/2`（片側のLEDの数 = 9）
 3. **色**：GOLD（タップ）、WHITE（ジェスチャー）、`GAUGE_PCT`（ゲージの明るさ）、GREEN / RED / BLUE（結果のランクの色）
 4. **メロディ**：`melody`（周波数）と `lengths`（ステップ数）→ ステップごとの表 `toneAt[s]`, `durAt[s]` に展開。`songLen` = 128
 5. **譜面**：`makeChart()` が 03_game_spec.md のルールで `chart[s]`（-1 / 0〜4）を作る（`BEAT` = 4 ステップおきに置き、小節（`BAR` = 16）の4拍目がジェスチャー）
 6. **状態**：`notePos[]`, `noteType[]`, `noteDone[]`（並列配列。`noteDone` は判定ずみ）、`score`, `combo`, `maxCombo`, `missCount`, `maxScore`, `playing`, `quitRequested`（ボタンBで中断をたのまれたら true）
 7. **補助関数**：`mult(c)`, `leftAt(q,c)`, `rightAt(q,c)`, `dim(c,pct)`, `isTap(kind)`, `inWindow(i)`, `lateLimit(kind)`
-8. **描画**：`drawGesture(kind,pos)`（`pos` を LED の位置 `q` に変えて、0〜q を `drawGestureAt(kind,i,col)` で光らせるゲージ。`pos == GES_TRAVEL` のときだけ 100%）, `drawTaps()`（タップノーツのうちいちばん明るいもので全体を光らせる。1つ分の明るさは `tapPct(pos)`）
+8. **描画**：`drawGesture(kind,pos)`（`pos` を LED の位置 `q` に変えて、0〜q を `drawGestureAt(kind,i,col)` で光らせるゲージ。`pos == GES_TRAVEL` のときだけ 100%）, `drawTaps()`（光っているタップノーツ（`tapLit(pos)`：`TRAVEL ≤ pos < TRAVEL + TAP_FLASH`）があれば全体を金色に）
 9. **判定**：`miss()`, `judge(move)`。`grove.onGesture` 4方向と、P2 をさわった瞬間（`control.onEvent` で `MICROBIT_BUTTON_EVT_DOWN`）から呼ぶ。`input.onPinPressed` は指を離したときに反応して遅れるので使わない。かわりに `input.pinIsPressed(TouchPin.P2)` を1回呼んで P2 をタッチ検出モードにしておく（`onPinPressed` も中でこれをしている）
 10. **ゲーム本体**：`startGame()`
 11. **待ち受け画面**：`showIdle()`（虹色・スコア0・ツリーのアイコン）。起動時と中断したときに呼ぶ
@@ -50,7 +50,7 @@
 
 各コマで、この順番で処理する：
 0. **中断の確認**：`quitRequested` なら `break`
-1. **ノーツを進める**：全ノーツの `pos++`。判定ずみなら `pos > travelOf(kind)`（タップは TRAVEL、ジェスチャーは GES_TRAVEL）で消すだけ。まだなら `pos > lateLimit(kind)` で消して `miss()`（配列は後ろから回す）
+1. **ノーツを進める**：全ノーツの `pos++`。判定ずみなら `pos > drawEnd(kind)`（光を出し終わるコマ。タップは `TRAVEL + TAP_FLASH - 1`、ジェスチャーは `GES_TRAVEL`）で消すだけ。まだなら `pos > lateLimit(kind)` で消して `miss()`（配列は後ろから回す）
 2. **タップノーツを出す**：コマが偶数なら `s = k/2`。`chart[s] == TAP` なら `addNote(TAP)`（`pos=0`）
 3. **曲の時間**：`kk = k - TRAVEL` が 0以上の偶数なら `s = kk/2`。`chart[s]` がジェスチャーなら `addNote(chart[s])`（拍ちょうどにゲージが伸び始める）。`s` の音を `control.inBackground` で鳴らす
 4. **描画**：`strip.clear()` → タップ → ジェスチャー → `strip.show()`（判定の光は出さない）
@@ -64,7 +64,7 @@
 | `stepMs` | 200 | 曲が速すぎる → 250 |
 | `TRAVEL` | 14 | ノーツが速すぎて見えない → 増やす（判定とメロディは TRAVEL で計算するので、ずれない） |
 | `LANE` | 18 | LEDテープを切り直したら、その数にする（偶数。片側 = 半分） |
-| `RAMP` | 6 | タップの明るくなり方が速い → 増やす（タップは8コマおきなので 7 まで） |
+| `TAP_FLASH` | 2 | タップの光が短くて見落とす → 3 に（`TAP_LATE` + 1 まで） |
 | `TAP_EARLY` / `TAP_LATE` | 3 / 4 | 早め・遅めにずれてMISS → 片方を増やし、もう片方を減らす（合計＋1 は 8 まで） |
 | `GES_EARLY` / `GES_LATE` | 6 / 10 | ジェスチャーがMISSになりやすい → `GES_LATE` を増やす |
 | `strip.setBrightness` | 40 | 電池で色が変・再起動する → 下げる |

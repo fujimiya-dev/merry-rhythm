@@ -8,6 +8,8 @@ const TAP_LATE = 2       // タップの判定の幅（後）
 const GES_EARLY = 2      // ジェスチャーの判定の幅（前）
 const GES_LATE = 6       // ジェスチャーの判定の幅（後・センサーの遅れ分）
 const FC_BONUS = 500     // フルコンボボーナス
+const VOLUME_PERCENT = 50   // 音の大きさ（もとの音量に対する割合％。50＝半分）
+const MUTE = true        // true にすると音を消す（一時的なミュート。音を出すときは false に戻す）
 
 // ノーツの種類
 const UP = 0
@@ -22,6 +24,9 @@ strip.setBrightness(40)
 let display = grove.createDisplay(DigitalPin.P1, DigitalPin.P15)
 grove.initGesture()
 pins.touchSetMode(TouchTarget.P2, TouchTargetMode.Capacitive)   // アルミホイル1枚でタッチできるように
+// 音量（MUTE のときは 0、それ以外はもとの音量の VOLUME_PERCENT ％）
+if (MUTE) music.setVolume(0)
+else music.setVolume(Math.idiv(music.volume() * VOLUME_PERCENT, 100))
 
 const HALF = Math.idiv(LANE, 2)   // 片側のLEDの数（下から 0〜HALF-1、HALF-1 がてっぺん）
 

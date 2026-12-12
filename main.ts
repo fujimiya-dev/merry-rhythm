@@ -10,7 +10,7 @@ const TAP_EARLY = 3      // タップの判定の幅（前）0.3秒。半分く�
 const TAP_LATE = 4       // タップの判定の幅（後）0.4秒。いちばん明るくなるのを見てから叩きがちなので後ろを広め
 const GES_EARLY = 6      // ジェスチャーの判定の幅（前）0.6秒。光が半分くらい来たらOK
 const GES_LATE = 10      // ジェスチャーの判定の幅（後）1.0秒。センサーの遅れ 0.2〜0.5秒を見込む
-const GOOD_POINT = 50     // GOOD 1回の点数（×コンボ倍率）。4桁ディスプレイ（9999まで）に満点がおさまるよう 50
+const GOOD_POINT = 100    // GOOD 1回の点数（×コンボ倍率）。満点が4桁ディスプレイ（9999まで）におさまるようにする（今は 8,850）
 const FC_BONUS = 500     // フルコンボボーナス
 const VOLUME_PERCENT = 5    // 音の大きさ（もとの音量に対する割合％。5＝5％）
 const MUTE = false       // true にすると音を消す（一時的なミュート。音を出すときは false に戻す）
@@ -71,19 +71,21 @@ for (let i = 0; i < melody.length; i++) {
 }
 
 // ===== 譜面 =====
-// 1音1ノーツ：メロディの音が鳴る拍に、かならずノーツを1つ置く。
-// 4小節（32拍）ごとの最後の音（のばす音）はジェスチャー（向きはランダム）、ほかはタップ。
-let rampAt: number[] = []   // タップノーツが明るくなるのにかけるコマ数（拍ごと）
+// 1拍1ノーツ：曲は4分の4拍子。4分音符1つ（s が偶数＝8分音符2つ分）を1拍として、
+// 拍の頭で音が鳴るところにノーツを1つ置く（拍の裏で鳴る音にはノーツを置かない）。
+// ※ プログラムの s（stepMs）は8分音符1つ分。4分音符の1拍は s 2つ分
+// 4小節（32 s）ごとの最後の音（のばす音）はジェスチャー（向きはランダム）、ほかはタップ。
+let rampAt: number[] = []   // タップノーツが明るくなるのにかけるコマ数（s ごと）
 function makeChart(): number[] {
     let c: number[] = []
     for (let s = 0; s < songLen; s++) c.push(-1)
-    for (let s = 0; s < songLen; s++) {
+    for (let s = 0; s < songLen; s += 2) {      // 拍の頭だけ
         if (toneAt[s] > 0) c[s] = TAP
     }
-    // 32拍ごとの最後の音をジェスチャーにする
+    // 4小節ごとの最後のノーツをジェスチャーにする
     for (let b = 0; b < songLen; b += 32) {
         let last = -1
-        for (let s = b; s < b + 32 && s < songLen; s++) if (toneAt[s] > 0) last = s
+        for (let s = b; s < b + 32 && s < songLen; s++) if (c[s] == TAP) last = s
         if (last >= 0) c[last] = randint(0, 3)
     }
     // タップの明るくなり方：前のタップとの間（コマ）− 1 と RAMP の小さいほう

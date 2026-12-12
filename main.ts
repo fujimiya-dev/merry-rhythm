@@ -11,8 +11,10 @@ const TAP_EARLY = 3      // タップの判定の幅（前）0.3秒。曲に合�
 const TAP_LATE = 4       // タップの判定の幅（後）0.4秒。光ったのを見てから叩くと遅れるので後ろを広め
 const GES_EARLY = 6      // ジェスチャーの判定の幅（満ちる前）0.6秒。GES_TRAVEL と同じ＝ゲージが伸び始めた瞬間（拍）からOK
 const GES_LATE = 10      // ジェスチャーの判定の幅（満ちた後）1.0秒。センサーの遅れ 0.2〜0.5秒を見込む
-const GOOD_POINT = 100    // GOOD 1回の点数（×コンボ倍率）。満点が4桁ディスプレイ（9999まで）におさまるようにする（今は 8,850）
-const FC_BONUS = 500     // フルコンボボーナス
+const GOOD_POINT = 100   // GOOD 1回の点数（コンボ倍率・ボーナスなし）。32ノーツで満点 3,200
+// ランクはミスの数で決める：0ミス＝S、RANK_A_MISS まで＝A、RANK_B_MISS まで＝B、それより多い＝C
+const RANK_A_MISS = 5
+const RANK_B_MISS = 10
 const VOLUME_PERCENT = 5    // 音の大きさ（もとの音量に対する割合％。5＝5％）
 const MUTE = false       // true にすると音を消す（一時的なミュート。音を出すときは false に戻す）
 
@@ -96,16 +98,10 @@ let score = 0
 let combo = 0
 let maxCombo = 0
 let missCount = 0
-let maxScore = 0
 let playing = false
 let quitRequested = false   // ボタンBで中断をたのまれたら true
 
 // ===== 便利な関数 =====
-function mult(c: number): number {
-    if (c >= 10) return 2
-    if (c >= 5) return 1.5
-    return 1
-}
 // 片側の「下からq番目」のLEDを光らせる
 function leftAt(q: number, c: number) {
     if (q >= 0 && q < HALF) strip.setPixelColor(q, c)
@@ -198,7 +194,7 @@ function judge(move: number) {
     if (noteType[best] == move) {
         combo++                                           // GOOD
         if (combo > maxCombo) maxCombo = combo
-        score += Math.round(GOOD_POINT * mult(combo))
+        score += GOOD_POINT
         basic.showIcon(IconNames.Yes, 0)
     } else {
         miss()                                            // ジェスチャーの向きちがい
@@ -237,10 +233,6 @@ function startGame() {
     noteDone = []
 
     chart = makeChart()
-    let noteCount = 0
-    for (let s = 0; s < songLen; s++) if (chart[s] >= 0) noteCount++
-    maxScore = FC_BONUS
-    for (let c = 1; c <= noteCount; c++) maxScore += Math.round(GOOD_POINT * mult(c))
 
     display.show(0)
     strip.clear()
@@ -305,17 +297,14 @@ function startGame() {
 
     // ===== 結果発表 =====
     playing = false
-    if (missCount == 0) {
-        score += FC_BONUS
-        basic.showString("FULL COMBO", 70)
-    }
+    if (missCount == 0) basic.showString("FULL COMBO", 70)
     display.show(score)
-    let rate = score * 100 / maxScore
+    // ランクはミスの数で決める
     let rank = "C"
     let rankColor = RED
-    if (rate >= 90) { rank = "S"; rankColor = GOLD }
-    else if (rate >= 70) { rank = "A"; rankColor = GREEN }
-    else if (rate >= 50) { rank = "B"; rankColor = BLUE }
+    if (missCount == 0) { rank = "S"; rankColor = GOLD }
+    else if (missCount <= RANK_A_MISS) { rank = "A"; rankColor = GREEN }
+    else if (missCount <= RANK_B_MISS) { rank = "B"; rankColor = BLUE }
     strip.showColor(rankColor)                   // ツリー全体をランクの色に
     music.startMelody(music.builtInMelody(Melodies.PowerUp), MelodyOptions.Once)
     basic.showString(rank)

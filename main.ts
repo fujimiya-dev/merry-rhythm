@@ -1,6 +1,7 @@
 // ===== 設定（ここを調整する） =====
 const LANE = 18          // LEDテープの数（左のふちを登って、てっぺんで折り返し、右のふちを下りる）
-const TRAVEL = 14        // ノーツが出てから端に着くまでのコマ数（LEDの数とは別。14コマ＝1.4秒）
+const TRAVEL = 14        // タップノーツが明るくなり始めて拍に着くまでの見こみ時間（コマ）。曲はこのぶん遅れて始まる（LEDの数とは別。14コマ＝1.4秒）
+const GES_TRAVEL = 6     // ジェスチャーノーツのゲージが満ちるまでのコマ数（6コマ＝0.6秒）。ゲージは拍ちょうどに伸び始める
 let stepMs = 200         // 1ステップの時間（1拍＝4ステップ）。大きいほどゆっくり
 const RAMP = 6           // タップノーツが明るくなり始めてから最大になるまでのコマ数
 // 判定の幅（1コマ＝0.1秒）。ゆるめにしてある
@@ -8,8 +9,8 @@ const RAMP = 6           // タップノーツが明るくなり始めてから�
 // （重なったときは「いちばん近いノーツ」を判定する）
 const TAP_EARLY = 3      // タップの判定の幅（前）0.3秒。半分くらい明るくなったらOK
 const TAP_LATE = 4       // タップの判定の幅（後）0.4秒。いちばん明るくなるのを見てから叩きがちなので後ろを広め
-const GES_EARLY = 6      // ジェスチャーの判定の幅（前）0.6秒。光が半分くらい来たらOK
-const GES_LATE = 10      // ジェスチャーの判定の幅（後）1.0秒。センサーの遅れ 0.2〜0.5秒を見込む
+const GES_EARLY = 6      // ジェスチャーの判定の幅（満ちる前）0.6秒。GES_TRAVEL と同じ＝ゲージが伸び始めた瞬間（拍）からOK
+const GES_LATE = 10      // ジェスチャーの判定の幅（満ちた後）1.0秒。センサーの遅れ 0.2〜0.5秒を見込む
 const GOOD_POINT = 100    // GOOD 1回の点数（×コンボ倍率）。満点が4桁ディスプレイ（9999まで）におさまるようにする（今は 8,850）
 const FC_BONUS = 500     // フルコンボボーナス
 const VOLUME_PERCENT = 5    // 音の大きさ（もとの音量に対する割合％。5＝5％）
@@ -122,14 +123,19 @@ function dim(c: number, pct: number): number {
 function isTap(kind: number): boolean {
     return kind == TAP
 }
+// ノーツが出てから端に着く（判定の瞬間）までのコマ数
+function travelOf(kind: number): number {
+    if (isTap(kind)) return TRAVEL
+    return GES_TRAVEL
+}
 function inWindow(i: number): boolean {
     let pos = notePos[i]
     if (isTap(noteType[i])) return pos >= TRAVEL - TAP_EARLY && pos <= TRAVEL + TAP_LATE
-    return pos >= TRAVEL - GES_EARLY && pos <= TRAVEL + GES_LATE
+    return pos >= GES_TRAVEL - GES_EARLY && pos <= GES_TRAVEL + GES_LATE
 }
 function lateLimit(kind: number): number {
     if (isTap(kind)) return TRAVEL + TAP_LATE
-    return TRAVEL + GES_LATE
+    return GES_TRAVEL + GES_LATE
 }
 
 // ===== ノーツを描く =====
@@ -140,11 +146,11 @@ function drawGestureAt(kind: number, q: number, col: number) {
     if (kind == LEFT) leftAt(q, col)
     if (kind == RIGHT) rightAt(q, col)
 }
-// ゲージ式：通ったところは光ったまま残り、だんだん伸びる。端に着いた瞬間（pos == TRAVEL）は全部 100％で光る
+// ゲージ式：通ったところは光ったまま残り、だんだん伸びる。端に着いた瞬間（pos == GES_TRAVEL）は全部 100％で光る
 function drawGesture(kind: number, pos: number) {
-    let q = Math.idiv(pos * (HALF - 1), TRAVEL)   // コマの位置（0〜TRAVEL）→ LEDの位置（0〜HALF-1）
+    let q = Math.idiv(pos * (HALF - 1), GES_TRAVEL)   // コマの位置（0〜GES_TRAVEL）→ LEDの位置（0〜HALF-1）
     let c = dim(WHITE, GAUGE_PCT)
-    if (pos == TRAVEL) c = WHITE                  // 着いた！の合図
+    if (pos == GES_TRAVEL) c = WHITE              // 着いた！の合図
     for (let i = 0; i <= q; i++) drawGestureAt(kind, i, c)
 }
 // タップノーツ1つの明るさ（％）。RAMP コマかけてだんだん明るくなり、端に着いた瞬間に 100％
@@ -180,10 +186,10 @@ function judge(move: number) {
         if (noteDone[i]) continue                         // 判定ずみは無視
         if (isTap(noteType[i]) != isTap(move)) continue   // 種類ちがいは無視
         if (!inWindow(i)) continue
-        // 端に着く瞬間（TRAVEL）にいちばん近いノーツを選ぶ。同じ近さなら先に来たほう（pos が大きいほう）
+        // 端に着く瞬間にいちばん近いノーツを選ぶ。同じ近さなら先に来たほう（pos が大きいほう）
         if (best < 0) { best = i; continue }
-        let d = Math.abs(notePos[i] - TRAVEL)
-        let bd = Math.abs(notePos[best] - TRAVEL)
+        let d = Math.abs(notePos[i] - travelOf(noteType[i]))
+        let bd = Math.abs(notePos[best] - travelOf(noteType[best]))
         if (d < bd || (d == bd && notePos[i] > notePos[best])) best = i
     }
     if (best < 0) return
@@ -207,6 +213,13 @@ grove.onGesture(GroveGesture.Right, function () { judge(RIGHT) })
 // ピンには「さわった瞬間」のブロックがないので、onPinPressed の中身と同じことを DOWN で行う
 input.pinIsPressed(TouchPin.P2)   // P2 をタッチ検出モードにする（onPinPressed も中でこれをしている）
 control.onEvent(EventBusSource.MICROBIT_ID_IO_P2, EventBusValue.MICROBIT_BUTTON_EVT_DOWN, function () { judge(TAP) })
+
+// ===== ノーツを出す =====
+function addNote(kind: number) {
+    notePos.push(0)
+    noteType.push(kind)
+    noteDone.push(false)
+}
 
 // ===== ゲーム本体 =====
 function startGame() {
@@ -233,7 +246,7 @@ function startGame() {
     basic.showString("GO", 80)
 
     const tickMs = Math.idiv(stepMs, 2)          // 光は半ステップ（1コマ）ごとに動く
-    const total = songLen * 2 + TRAVEL + GES_LATE + 2
+    const total = songLen * 2 + TRAVEL + GES_TRAVEL + GES_LATE + 2
     for (let k = 0; k < total; k++) {
         if (quitRequested) break                 // ボタンBで中断
         // 1. ノーツを1コマ進める
@@ -242,7 +255,7 @@ function startGame() {
         for (let i = notePos.length - 1; i >= 0; i--) {
             notePos[i]++
             let gone = false
-            if (noteDone[i]) gone = notePos[i] > TRAVEL
+            if (noteDone[i]) gone = notePos[i] > travelOf(noteType[i])
             else if (notePos[i] > lateLimit(noteType[i])) { gone = true; miss() }
             if (gone) {
                 notePos.removeAt(i)
@@ -250,19 +263,17 @@ function startGame() {
                 noteDone.removeAt(i)
             }
         }
-        // 2. 譜面どおりにノーツを出す（端に着くのは TRAVEL コマ後）
+        // 2. タップノーツを出す（TRAVEL コマ後、曲の s ステップ目ちょうどにいちばん明るくなる）
         if (k % 2 == 0) {
             let s = Math.idiv(k, 2)
-            if (s < songLen && chart[s] >= 0) {
-                notePos.push(0)
-                noteType.push(chart[s])
-                noteDone.push(false)
-            }
+            if (s < songLen && chart[s] == TAP) addNote(TAP)
         }
-        // 3. ノーツが端に着くタイミングでメロディ
+        // 3. 曲の時間（kk）：s ステップ目のメロディを鳴らし、ジェスチャーノーツを出す
+        //    ジェスチャーは拍ちょうどにゲージが伸び始め、GES_TRAVEL コマ後に満ちる
         let kk = k - TRAVEL
         if (kk >= 0 && kk % 2 == 0) {
             let s = Math.idiv(kk, 2)
+            if (s < songLen && chart[s] >= 0 && chart[s] != TAP) addNote(chart[s])
             if (s < songLen && toneAt[s] > 0) {
                 let f = toneAt[s]
                 let ms = durAt[s] * stepMs - 30
@@ -273,7 +284,7 @@ function startGame() {
         strip.clear()
         drawTaps()
         for (let i = 0; i < notePos.length; i++) {
-            if (!isTap(noteType[i]) && notePos[i] <= TRAVEL) drawGesture(noteType[i], notePos[i])
+            if (!isTap(noteType[i]) && notePos[i] <= GES_TRAVEL) drawGesture(noteType[i], notePos[i])
         }
         strip.show()
         basic.pause(tickMs)

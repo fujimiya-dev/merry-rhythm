@@ -35,11 +35,11 @@
 1. **設定**：`LANE`, `TRAVEL`, `stepMs`, `RAMP`, `TAP_EARLY`, `TAP_LATE`, `GES_EARLY`, `GES_LATE`, `GOOD_POINT`, `FC_BONUS`、ノーツ番号 `UP=0, DOWN=1, LEFT=2, RIGHT=3, TAP=4`
 2. **部品の準備**：strip（P0, 18個, 明るさ40）、display（P1/P15）、`grove.initGesture()`、P2 を静電容量モードに。`HALF = LANE/2`（片側のLEDの数 = 9）
 3. **色**：GOLD（タップ）、WHITE（ジェスチャー）、`GAUGE_PCT`（ゲージの明るさ）、GREEN / RED / BLUE（結果のランクの色）
-4. **メロディ**：`melody`（周波数）と `lengths`（拍数）→ 拍ごとの表 `toneAt[s]`, `durAt[s]` に展開。`songLen` = 128
-5. **譜面**：`makeChart()` が 03_game_spec.md のルールで `chart[s]`（-1 / 0〜4）を作る。あわせて、タップが明るくなるのにかけるコマ数 `rampAt[s]` も作る
-6. **状態**：`notePos[]`, `noteType[]`, `noteDone[]`, `noteRamp[]`（並列配列。`noteDone` は判定ずみ、`noteRamp` はタップが明るくなるのにかけるコマ数）、`score`, `combo`, `maxCombo`, `missCount`, `maxScore`, `playing`, `quitRequested`（ボタンBで中断をたのまれたら true）
+4. **メロディ**：`melody`（周波数）と `lengths`（ステップ数）→ ステップごとの表 `toneAt[s]`, `durAt[s]` に展開。`songLen` = 128
+5. **譜面**：`makeChart()` が 03_game_spec.md のルールで `chart[s]`（-1 / 0〜4）を作る（`BEAT` = 4 ステップおきに置き、小節（`BAR` = 16）の4拍目がジェスチャー）
+6. **状態**：`notePos[]`, `noteType[]`, `noteDone[]`（並列配列。`noteDone` は判定ずみ）、`score`, `combo`, `maxCombo`, `missCount`, `maxScore`, `playing`, `quitRequested`（ボタンBで中断をたのまれたら true）
 7. **補助関数**：`mult(c)`, `leftAt(q,c)`, `rightAt(q,c)`, `dim(c,pct)`, `isTap(kind)`, `inWindow(i)`, `lateLimit(kind)`
-8. **描画**：`drawGesture(kind,pos)`（`pos` を LED の位置 `q` に変えて、0〜q を `drawGestureAt(kind,i,col)` で光らせるゲージ。`pos == TRAVEL` のときだけ 100%）, `drawTaps()`（タップノーツのうちいちばん明るいもので全体を光らせる。1つ分の明るさは `tapPct(pos,ramp)`）
+8. **描画**：`drawGesture(kind,pos)`（`pos` を LED の位置 `q` に変えて、0〜q を `drawGestureAt(kind,i,col)` で光らせるゲージ。`pos == TRAVEL` のときだけ 100%）, `drawTaps()`（タップノーツのうちいちばん明るいもので全体を光らせる。1つ分の明るさは `tapPct(pos)`）
 9. **判定**：`miss()`, `judge(move)`。`grove.onGesture` 4方向と、P2 をさわった瞬間（`control.onEvent` で `MICROBIT_BUTTON_EVT_DOWN`）から呼ぶ。`input.onPinPressed` は指を離したときに反応して遅れるので使わない。かわりに `input.pinIsPressed(TouchPin.P2)` を1回呼んで P2 をタッチ検出モードにしておく（`onPinPressed` も中でこれをしている）
 10. **ゲーム本体**：`startGame()`
 11. **待ち受け画面**：`showIdle()`（虹色・スコア0・ツリーのアイコン）。起動時と中断したときに呼ぶ
@@ -64,7 +64,7 @@
 | `stepMs` | 200 | 曲が速すぎる → 250 |
 | `TRAVEL` | 14 | ノーツが速すぎて見えない → 増やす（判定とメロディは TRAVEL で計算するので、ずれない） |
 | `LANE` | 18 | LEDテープを切り直したら、その数にする（偶数。片側 = 半分） |
-| `RAMP` | 6 | タップの明るくなり方が速い → 増やす（間がせまいタップは自動で短くなるので、効くのは間が広いタップだけ） |
+| `RAMP` | 6 | タップの明るくなり方が速い → 増やす（タップは8コマおきなので 7 まで） |
 | `TAP_EARLY` / `TAP_LATE` | 3 / 4 | 早め・遅めにずれてMISS → 片方を増やし、もう片方を減らす（合計＋1 は 8 まで） |
 | `GES_EARLY` / `GES_LATE` | 6 / 10 | ジェスチャーがMISSになりやすい → `GES_LATE` を増やす |
 | `strip.setBrightness` | 40 | 電池で色が変・再起動する → 下げる |

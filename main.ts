@@ -1,11 +1,11 @@
 // ===== 設定（ここを調整する） =====
 const LANE = 18          // LEDテープの数（左のふちを登って、てっぺんで折り返し、右のふちを下りる）
 const TRAVEL = 14        // ノーツが出てから端に着くまでのコマ数（LEDの数とは別。14コマ＝1.4秒）
-let stepMs = 200         // 1拍（8分音符）の時間。大きいほどゆっくり
-const RAMP = 6           // タップノーツが明るくなり始めてから最大になるまでのコマ数（いちばん長いとき）
-                         // 前のタップとの間がせまいときは、間に1コマ暗いところができるよう自動で短くなる
+let stepMs = 200         // 1ステップの時間（1拍＝4ステップ）。大きいほどゆっくり
+const RAMP = 6           // タップノーツが明るくなり始めてから最大になるまでのコマ数
 // 判定の幅（1コマ＝0.1秒）。ゆるめにしてある
-// 音と音の間がせまいところでは幅がとなりのノーツと重なるが、そのときは「いちばん近いノーツ」を判定する
+// タップは1拍（8コマ）おきなので、前＋後＋1 が 8 以下ならとなりのノーツと幅が重ならない
+// （重なったときは「いちばん近いノーツ」を判定する）
 const TAP_EARLY = 3      // タップの判定の幅（前）0.3秒。半分くらい明るくなったらOK
 const TAP_LATE = 4       // タップの判定の幅（後）0.4秒。いちばん明るくなるのを見てから叩きがちなので後ろを広め
 const GES_EARLY = 6      // ジェスチャーの判定の幅（前）0.6秒。光が半分くらい来たらOK
@@ -71,34 +71,17 @@ for (let i = 0; i < melody.length; i++) {
 }
 
 // ===== 譜面 =====
-// 1拍1ノーツ：曲は4分の4拍子。4分音符1つ（s が偶数＝8分音符2つ分）を1拍として、
-// 拍の頭で音が鳴るところにノーツを1つ置く（拍の裏で鳴る音にはノーツを置かない）。
-// ※ プログラムの s（stepMs）は8分音符1つ分。4分音符の1拍は s 2つ分
-// 4小節（32 s）ごとの最後の音（のばす音）はジェスチャー（向きはランダム）、ほかはタップ。
-let rampAt: number[] = []   // タップノーツが明るくなるのにかけるコマ数（s ごと）
+// 4分の4拍子。「みみみーみみみー」で1小節（16ステップ）、1拍＝4ステップ（0.8秒）。
+// 1拍1ノーツ：どの小節も「1拍目タップ、2拍目タップ、3拍目タップ、4拍目ジェスチャー（向きはランダム）」。
+// のばす音の途中の拍にもノーツを置く（音はのびている）。
+const BEAT = 4      // 1拍のステップ数
+const BAR = 16      // 1小節のステップ数
 function makeChart(): number[] {
     let c: number[] = []
     for (let s = 0; s < songLen; s++) c.push(-1)
-    for (let s = 0; s < songLen; s += 2) {      // 拍の頭だけ
-        if (toneAt[s] > 0) c[s] = TAP
-    }
-    // 4小節ごとの最後のノーツをジェスチャーにする
-    for (let b = 0; b < songLen; b += 32) {
-        let last = -1
-        for (let s = b; s < b + 32 && s < songLen; s++) if (c[s] == TAP) last = s
-        if (last >= 0) c[last] = randint(0, 3)
-    }
-    // タップの明るくなり方：前のタップとの間（コマ）− 1 と RAMP の小さいほう
-    // （間が2コマなら1コマ：「暗い → 明るい」の点滅になり、続けて来ても1つずつ見分けられる）
-    rampAt = []
-    let prev = -1
-    for (let s = 0; s < songLen; s++) {
-        let r = RAMP
-        if (c[s] == TAP) {
-            if (prev >= 0) r = Math.min(RAMP, (s - prev) * 2 - 1)
-            prev = s
-        }
-        rampAt.push(r)
+    for (let s = 0; s < songLen; s += BEAT) {
+        if (s % BAR == BAR - BEAT) c[s] = randint(0, 3)   // 4拍目
+        else c[s] = TAP                                     // 1〜3拍目
     }
     return c
 }
@@ -107,7 +90,6 @@ function makeChart(): number[] {
 let notePos: number[] = []
 let noteType: number[] = []
 let noteDone: boolean[] = []   // 判定ずみ（もう判定しない・MISSにしない。光は端に着くまで出す）
-let noteRamp: number[] = []    // タップノーツが明るくなるのにかけるコマ数
 let chart: number[] = []
 let score = 0
 let combo = 0
@@ -165,17 +147,17 @@ function drawGesture(kind: number, pos: number) {
     if (pos == TRAVEL) c = WHITE                  // 着いた！の合図
     for (let i = 0; i <= q; i++) drawGestureAt(kind, i, c)
 }
-// タップノーツ1つの明るさ（％）。ramp コマかけてだんだん明るくなり、端に着いた瞬間に 100％
-function tapPct(pos: number, ramp: number): number {
-    let start = TRAVEL - ramp
+// タップノーツ1つの明るさ（％）。RAMP コマかけてだんだん明るくなり、端に着いた瞬間に 100％
+function tapPct(pos: number): number {
+    let start = TRAVEL - RAMP
     if (pos <= start || pos > TRAVEL) return 0
-    return Math.idiv((pos - start) * 100, ramp)
+    return Math.idiv((pos - start) * 100, RAMP)
 }
 // 全部のタップノーツのうち、いちばん明るいものでツリー全体を光らせる
 function drawTaps() {
     let pct = 0
     for (let i = 0; i < notePos.length; i++) {
-        if (isTap(noteType[i])) pct = Math.max(pct, tapPct(notePos[i], noteRamp[i]))
+        if (isTap(noteType[i])) pct = Math.max(pct, tapPct(notePos[i]))
     }
     if (pct == 0) return
     let c = dim(GOLD, pct)
@@ -238,7 +220,6 @@ function startGame() {
     notePos = []
     noteType = []
     noteDone = []
-    noteRamp = []
 
     chart = makeChart()
     let noteCount = 0
@@ -251,7 +232,7 @@ function startGame() {
     strip.show()
     basic.showString("GO", 80)
 
-    const tickMs = Math.idiv(stepMs, 2)          // 光は半拍（1コマ）ごとに動く
+    const tickMs = Math.idiv(stepMs, 2)          // 光は半ステップ（1コマ）ごとに動く
     const total = songLen * 2 + TRAVEL + GES_LATE + 2
     for (let k = 0; k < total; k++) {
         if (quitRequested) break                 // ボタンBで中断
@@ -267,7 +248,6 @@ function startGame() {
                 notePos.removeAt(i)
                 noteType.removeAt(i)
                 noteDone.removeAt(i)
-                noteRamp.removeAt(i)
             }
         }
         // 2. 譜面どおりにノーツを出す（端に着くのは TRAVEL コマ後）
@@ -277,7 +257,6 @@ function startGame() {
                 notePos.push(0)
                 noteType.push(chart[s])
                 noteDone.push(false)
-                noteRamp.push(rampAt[s])
             }
         }
         // 3. ノーツが端に着くタイミングでメロディ
@@ -305,8 +284,7 @@ function startGame() {
         notePos = []
         noteType = []
         noteDone = []
-        noteRamp = []
-        music.stopAllSounds()
+            music.stopAllSounds()
         playing = false
         showIdle()
         return

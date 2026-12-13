@@ -1,5 +1,6 @@
 // ===== 設定（ここを調整する） =====
-const LANE = 18          // LEDテープの数（左のふちを登って、てっぺんで折り返し、右のふちを下りる）
+const STRIP_LEN = 30     // LEDテープ全体のLEDの数（ケーブル側が0番）
+const LANE = 18          // ツリーに使うLEDの数。テープのいちばん最後（ケーブルと反対の端）の LANE 個を使う（左のふちを登って、てっぺんで折り返し、右のふちを下りる）
 const TRAVEL = 14        // タップノーツを出してから拍に着く（光る）までのコマ数。曲はこのぶん遅れて始まる（14コマ＝1.4秒）
 const GES_TRAVEL = 6     // ジェスチャーノーツのゲージが満ちるまでのコマ数（6コマ＝0.6秒）。ゲージは拍ちょうどに伸び始める
 let stepMs = 200         // 1ステップの時間（1拍＝4ステップ）。大きいほどゆっくり
@@ -26,8 +27,13 @@ const RIGHT = 3
 const TAP = 4
 
 // ===== 部品の準備 =====
-let strip = neopixel.create(DigitalPin.P0, LANE, NeoPixelMode.RGB)
-strip.setBrightness(40)
+let fullStrip = neopixel.create(DigitalPin.P0, STRIP_LEN, NeoPixelMode.RGB)
+fullStrip.setBrightness(40)              // range より前に決める（range は明るさを写して作られる）
+fullStrip.clear()
+fullStrip.show()
+// ツリーに使うのはテープの最後の LANE 個（右端詰め）。strip の 0番＝テープの STRIP_LEN - LANE 番
+// （strip.show() はテープ全体を送るので、使わないLEDは消えたまま）
+let strip = fullStrip.range(STRIP_LEN - LANE, LANE)
 let display = grove.createDisplay(DigitalPin.P1, DigitalPin.P15)
 grove.initGesture()
 pins.touchSetMode(TouchTarget.P2, TouchTargetMode.Capacitive)   // アルミホイル1枚でタッチできるように

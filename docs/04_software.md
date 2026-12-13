@@ -32,8 +32,8 @@
 | `docs/` | 設計資料（このフォルダ） |
 
 ## main.ts の構成（上から順に）
-1. **設定**：`LANE`, `TRAVEL`, `GES_TRAVEL`, `stepMs`, `TAP_FLASH`, `TAP_EARLY`, `TAP_LATE`, `GES_EARLY`, `GES_LATE`, `GOOD_POINT`, `RANK_A_MISS`, `RANK_B_MISS`、ノーツ番号 `UP=0, DOWN=1, LEFT=2, RIGHT=3, TAP=4`
-2. **部品の準備**：strip（P0, 18個, 明るさ40）、display（P1/P15）、`grove.initGesture()`、P2 を静電容量モードに。`HALF = LANE/2`（片側のLEDの数 = 9）
+1. **設定**：`STRIP_LEN`, `LANE`, `TRAVEL`, `GES_TRAVEL`, `stepMs`, `TAP_FLASH`, `TAP_EARLY`, `TAP_LATE`, `GES_EARLY`, `GES_LATE`, `GOOD_POINT`, `RANK_A_MISS`, `RANK_B_MISS`、ノーツ番号 `UP=0, DOWN=1, LEFT=2, RIGHT=3, TAP=4`
+2. **部品の準備**：fullStrip（P0, 30個, 明るさ40）から最後の18個を `range(STRIP_LEN - LANE, LANE)` で切り出して strip にする（右端詰め。以降はすべて strip を使う）、display（P1/P15）、`grove.initGesture()`、P2 を静電容量モードに。`HALF = LANE/2`（片側のLEDの数 = 9）
 3. **色**：GOLD（タップ）、WHITE（ジェスチャー）、`GAUGE_PCT`（ゲージの明るさ）、`JUDGE_SHOW`（✓／✗ を出しておくコマ数）、GREEN / RED / BLUE（結果のランクの色）
 4. **メロディ**：`melody`（周波数）と `lengths`（ステップ数）→ ステップごとの表 `toneAt[s]`, `durAt[s]` に展開。`songLen` = 128
 5. **譜面**：`makeChart()` が 03_game_spec.md のルールで `chart[s]`（-1 / 0〜4）を作る（`BEAT` = 4 ステップおきに置き、小節（`BAR` = 16）の4拍目がジェスチャー）
@@ -63,7 +63,8 @@
 | --- | --- | --- |
 | `stepMs` | 200 | 曲が速すぎる → 250 |
 | `TRAVEL` | 14 | ノーツが速すぎて見えない → 増やす（判定とメロディは TRAVEL で計算するので、ずれない） |
-| `LANE` | 18 | LEDテープを切り直したら、その数にする（偶数。片側 = 半分） |
+| `STRIP_LEN` | 30 | LEDテープ全体の数が変わったら、その数にする |
+| `LANE` | 18 | ツリーに使うLEDの数が変わったら、その数にする（偶数。片側 = 半分）。テープの最後の LANE 個を使う |
 | `TAP_FLASH` | 2 | タップの光が短くて見落とす → 3 に（`TAP_LATE` + 1 まで） |
 | `TAP_EARLY` / `TAP_LATE` | 3 / 4 | 早め・遅めにずれてMISS → 片方を増やし、もう片方を減らす（合計＋1 は 8 まで） |
 | `GES_EARLY` / `GES_LATE` | 6 / 20 | ジェスチャーがMISSになりやすい → `GES_LATE` を増やす（`GES_TRAVEL` + `GES_LATE` が 32 未満まで。次のジェスチャーと重ならないように） |

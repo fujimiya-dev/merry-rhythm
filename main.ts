@@ -16,7 +16,7 @@ const GOOD_POINT = 100   // GOOD 1回の点数（コンボ倍率・ボーナス�
 // ランクはミスの数で決める：0ミス＝S、RANK_A_MISS まで＝A、RANK_B_MISS まで＝B、それより多い＝C
 const RANK_A_MISS = 5
 const RANK_B_MISS = 10
-const VOLUME_PERCENT = 2    // 音の大きさ（もとの音量に対する割合％。2＝2％）
+const VOLUME_PERCENT = 60   // 音の大きさ（もとの音量に対する割合％。60＝60％）
 const MUTE = false       // true にすると音を消す（一時的なミュート。音を出すときは false に戻す）
 
 // ノーツの種類

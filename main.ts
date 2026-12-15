@@ -50,7 +50,7 @@ const WHITE = neopixel.colors(NeoPixelColors.White)     // ジェスチャーノ
 const GREEN = neopixel.colors(NeoPixelColors.Green)
 const RED = neopixel.colors(NeoPixelColors.Red)
 const BLUE = neopixel.colors(NeoPixelColors.Blue)
-const GAUGE_PCT = 40     // ジェスチャーのゲージの明るさ（％）。端に着いた瞬間だけ 100％で光る
+const GAUGE_PCT = 40     // ジェスチャーのゲージの明るさ（％）。伸び始めから満ちるまで同じ明るさ（強く光るのはタップだけ）
 const JUDGE_SHOW = 3     // micro:bit の ✓／✗ を出しておくコマ数（約0.2〜0.3秒でパッと消す。続けて GOOD でも毎回点滅して見える）
 
 // ===== ジングルベル（サビ） =====
@@ -150,11 +150,10 @@ function drawGestureAt(kind: number, q: number, col: number) {
     if (kind == LEFT) leftAt(q, col)
     if (kind == RIGHT) rightAt(q, col)
 }
-// ゲージ式：通ったところは光ったまま残り、だんだん伸びる。端に着いた瞬間（pos == GES_TRAVEL）は全部 100％で光る
+// ゲージ式：通ったところは光ったまま残り、だんだん伸びる。明るさは満ちるまで同じ（ピカッと光らせると、すぐ後のタップの金色とまぎらわしい）
 function drawGesture(kind: number, pos: number) {
     let q = Math.idiv(pos * (HALF - 1), GES_TRAVEL)   // コマの位置（0〜GES_TRAVEL）→ LEDの位置（0〜HALF-1）
     let c = dim(WHITE, GAUGE_PCT)
-    if (pos == GES_TRAVEL) c = WHITE              // 着いた！の合図
     for (let i = 0; i <= q; i++) drawGestureAt(kind, i, c)
 }
 // タップノーツが光っているか：拍の頭（pos == TRAVEL）でパッと光り、TAP_FLASH コマでパッと消える

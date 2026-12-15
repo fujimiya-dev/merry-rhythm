@@ -39,7 +39,7 @@
 5. **譜面**：`makeChart()` が 03_game_spec.md のルールで `chart[s]`（-1 / 0〜4）を作る（`BEAT` = 4 ステップおきに置き、小節（`BAR` = 16）の4拍目がジェスチャー）
 6. **状態**：`notePos[]`, `noteType[]`, `noteDone[]`（並列配列。`noteDone` は判定ずみ）、`score`, `combo`, `maxCombo`, `missCount`, `judgeTimer`（✓／✗ を消すまでの残りコマ数）, `playing`, `quitRequested`（ボタンBで中断をたのまれたら true）
 7. **補助関数**：`leftAt(q,c)`, `rightAt(q,c)`, `dim(c,pct)`, `isTap(kind)`, `inWindow(i)`, `lateLimit(kind)`
-8. **描画**：`drawGesture(kind,pos)`（`pos` を LED の位置 `q` に変えて、0〜q を `drawGestureAt(kind,i,col)` で光らせるゲージ。`pos == GES_TRAVEL` のときだけ 100%）, `drawTaps()`（光っているタップノーツ（`tapLit(pos)`：`TRAVEL ≤ pos < TRAVEL + TAP_FLASH`）があれば全体を金色に）
+8. **描画**：`drawGesture(kind,pos)`（`pos` を LED の位置 `q` に変えて、0〜q を `drawGestureAt(kind,i,col)` で光らせるゲージ。明るさはずっと `GAUGE_PCT`）, `drawTaps()`（光っているタップノーツ（`tapLit(pos)`：`TRAVEL ≤ pos < TRAVEL + TAP_FLASH`）があれば全体を金色に）
 9. **判定**：`miss()`, `judge(move)`。`grove.onGesture` 4方向と、P2 をさわった瞬間（`control.onEvent` で `MICROBIT_BUTTON_EVT_DOWN`）から呼ぶ。`input.onPinPressed` は指を離したときに反応して遅れるので使わない。かわりに `input.pinIsPressed(TouchPin.P2)` を1回呼んで P2 をタッチ検出モードにしておく（`onPinPressed` も中でこれをしている）
 10. **ゲーム本体**：`startGame()`
 11. **待ち受け画面**：`showIdle()`（虹色・スコア0・ツリーのアイコン）。起動時と中断したときに呼ぶ

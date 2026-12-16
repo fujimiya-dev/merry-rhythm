@@ -5,7 +5,7 @@
 - 拡張機能：Grove（`github:seeed-studio/pxt-grove#v0.7.5`）。neopixel は Grove の依存として自動で入る（`pxt_modules/neopixel`）
 - ローカル開発：MakeCode CLI（`npm install -g makecode`、コマンドは `mkc`）
 - micro:bit V2 専用。`pxt.json` に `"disablesVariants": ["mbdal"]` を入れて、V1 向けのビルドを止めている（V1 はメモリが足りず、Grove 拡張機能を入れたプログラムが入らない）
-- GitHub：fujimiya-dev/jingle-bell-gesture。ブラウザ版 MakeCode ともこのリポジトリでつながっている（VS Code でプッシュ → ブラウザで「変更を取得（プル）」）
+- GitHub：fujimiya-dev/merry-rhythm。ブラウザ版 MakeCode ともこのリポジトリでつながっている（VS Code でプッシュ → ブラウザで「変更を取得（プル）」）
 
 | コマンド | やること |
 | --- | --- |
@@ -32,13 +32,13 @@
 | `docs/` | 設計資料（このフォルダ） |
 
 ## main.ts の構成（上から順に）
-1. **設定**：`STRIP_LEN`, `LANE`, `TRAVEL`, `GES_TRAVEL`, `stepMs`, `TAP_FLASH`, `TAP_EARLY`, `TAP_LATE`, `GES_EARLY`, `GES_LATE`, `GOOD_POINT`, `RANK_A_MISS`, `RANK_B_MISS`、ノーツ番号 `UP=0, DOWN=1, LEFT=2, RIGHT=3, TAP=4`
-2. **部品の準備**：fullStrip（P0, 30個, 明るさ40）から最後の18個を `range(STRIP_LEN - LANE, LANE)` で切り出して strip にする（右端詰め。以降はすべて strip を使う）、display（P1/P15）、`grove.initGesture()`、P2 を静電容量モードに。`HALF = LANE/2`（片側のLEDの数 = 9）
+1. **設定**：`STRIP_LEN`, `LANE`, `TRAVEL`, `GES_TRAVEL`, `stepMs`, `TAP_FLASH`, `TAP_EARLY`, `TAP_LATE`, `GES_EARLY`, `GES_LATE`, `GOOD_POINT`, `RANK_A_MISS`, `RANK_B_MISS`, `VOLUME_PERCENT`, `MUTE`、ノーツ番号 `UP=0, DOWN=1, LEFT=2, RIGHT=3, TAP=4`
+2. **部品の準備**：fullStrip（P0, 30個, 明るさ40）から最後の18個を `range(STRIP_LEN - LANE, LANE)` で切り出して strip にする（右端詰め。以降はすべて strip を使う）、display（P1/P15）、`grove.initGesture()`、P2 を静電容量モードに。音量を `music.setVolume` で決める（`MUTE` なら 0、ほかはもとの音量の `VOLUME_PERCENT` ％）。`HALF = LANE/2`（片側のLEDの数 = 9）
 3. **色**：GOLD（タップ）、WHITE（ジェスチャー）、`GAUGE_PCT`（ゲージの明るさ）、`JUDGE_SHOW`（✓／✗ を出しておくコマ数）、GREEN / RED / BLUE（結果のランクの色）
 4. **メロディ**：`melody`（周波数）と `lengths`（ステップ数）→ ステップごとの表 `toneAt[s]`, `durAt[s]` に展開。`songLen` = 128
 5. **譜面**：`makeChart()` が 03_game_spec.md のルールで `chart[s]`（-1 / 0〜4）を作る（`BEAT` = 4 ステップおきに置き、小節（`BAR` = 16）の4拍目がジェスチャー）
 6. **状態**：`notePos[]`, `noteType[]`, `noteDone[]`（並列配列。`noteDone` は判定ずみ）、`score`, `combo`, `maxCombo`, `missCount`, `judgeTimer`（✓／✗ を消すまでの残りコマ数）, `playing`, `quitRequested`（ボタンBで中断をたのまれたら true）
-7. **補助関数**：`leftAt(q,c)`, `rightAt(q,c)`, `dim(c,pct)`, `isTap(kind)`, `inWindow(i)`, `lateLimit(kind)`
+7. **補助関数**：`leftAt(q,c)`, `rightAt(q,c)`, `dim(c,pct)`, `isTap(kind)`, `travelOf(kind)`（出てから判定の瞬間までのコマ数）, `inWindow(i)`, `lateLimit(kind)`
 8. **描画**：`drawGesture(kind,pos)`（`pos` を LED の位置 `q` に変えて、0〜q を `drawGestureAt(kind,i,col)` で光らせるゲージ。明るさはずっと `GAUGE_PCT`）, `drawTaps()`（光っているタップノーツ（`tapLit(pos)`：`TRAVEL ≤ pos < TRAVEL + TAP_FLASH`）があれば全体を金色に）
 9. **判定**：`miss()`, `judge(move)`。`grove.onGesture` 4方向と、P2 をさわった瞬間（`control.onEvent` で `MICROBIT_BUTTON_EVT_DOWN`）から呼ぶ。`input.onPinPressed` は指を離したときに反応して遅れるので使わない。かわりに `input.pinIsPressed(TouchPin.P2)` を1回呼んで P2 をタッチ検出モードにしておく（`onPinPressed` も中でこれをしている）
 10. **ゲーム本体**：`startGame()`
@@ -59,18 +59,24 @@
 ループのあと、中断したときはノーツを消して `music.stopAllSounds()` → `showIdle()` で終わり。そうでなければ結果発表（03_game_spec.md「画面の流れ」）。
 
 ## 調整値
-| 値 | 初期値 | こう感じたら |
+| 値 | 今の値 | こう感じたら |
 | --- | --- | --- |
 | `stepMs` | 200 | 曲が速すぎる → 250 |
 | `TRAVEL` | 14 | ノーツが速すぎて見えない → 増やす（判定とメロディは TRAVEL で計算するので、ずれない） |
 | `STRIP_LEN` | 30 | LEDテープ全体の数が変わったら、その数にする |
-| `LANE` | 18 | ツリーに使うLEDの数が変わったら、その数にする（偶数。片側 = 半分）。テープの最後の LANE 個を使う |
+| `LANE` | 18 | サンタに使うLEDの数が変わったら、その数にする（偶数。片側 = 半分）。テープの最後の LANE 個を使う |
 | `TAP_FLASH` | 2 | タップの光が短くて見落とす → 3 に（`TAP_LATE` + 1 まで） |
 | `TAP_EARLY` / `TAP_LATE` | 3 / 4 | 早め・遅めにずれてMISS → 片方を増やし、もう片方を減らす（合計＋1 は 8 まで） |
 | `GES_EARLY` / `GES_LATE` | 6 / 20 | ジェスチャーがMISSになりやすい → `GES_LATE` を増やす（`GES_TRAVEL` + `GES_LATE` が 32 未満まで。次のジェスチャーと重ならないように） |
-| `strip.setBrightness` | 40 | 電池で色が変・再起動する → 下げる |
+| `GAUGE_PCT` | 40 | ジェスチャーの白いゲージが暗い → 増やす（100 まで） |
+| `JUDGE_SHOW` | 3 | ✓／✗ が消えるのが早い → 増やす |
+| `VOLUME_PERCENT` | 60 | 音が大きい・小さい → 減らす・増やす |
+| `MUTE` | false | 一時的に音を消したい → true |
+| `RANK_A_MISS` / `RANK_B_MISS` | 5 / 10 | ランクがきびしい → 増やす |
+| `fullStrip.setBrightness` | 40 | 電力が足りず色が変・再起動する → 下げる |
 
 ## 既知の注意点
 - ジェスチャーセンサーは手が通り過ぎ終わってから判定するので 0.2〜0.5 秒遅れる。タイミングが厳しい判定には使わない
-- タッチは、ホイルが大きい・線が長いと、さわっていないのに反応することがある
+- タッチは、銅箔が大きい・線が長いと、さわっていないのに反応することがある
+- 何もつないでいないのに P2 がずっと「さわっている」状態になり、タップが効かなくなったことがある。プログラムではなく micro:bit 本体の故障だったようで、交換したら直った
 - シミュレーターではジェスチャーとタッチを試せない。実機（`mkc -d`）で確認する

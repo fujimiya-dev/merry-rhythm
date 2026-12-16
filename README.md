@@ -1,5 +1,7 @@
 # Merry Rhythm
 
+![Merry Rhythm の写真。虹色に光るサンタのオブジェと、手前に操作ボックス](docs/images/merry-rhythm.jpg)
+
 > このページを開く [https://fujimiya-dev.github.io/merry-rhythm/](https://fujimiya-dev.github.io/merry-rhythm/)
 
 micro:bit V2 で動くクリスマスのリズムゲームです。サンタのオブジェのふちに付けた LED テープの光（ノーツ）に合わせて、操作ボックスの銅色のパッドをタップしたり、その上で手を振ったりします。曲は「ジングルベル」のサビです。
